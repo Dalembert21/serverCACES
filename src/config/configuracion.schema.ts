@@ -16,6 +16,7 @@ export const configuracionSchema = Joi.object({
   JWT_REFRESH_EXPIRES_IN: Joi.string().default('7d'),
 
   CORS_ORIGIN: Joi.string().default('http://localhost:4200'),
+  GOOGLE_CLIENT_ID: Joi.string().optional(),
 
   THROTTLE_TTL: Joi.number().default(60),
   THROTTLE_LIMIT: Joi.number().default(100),
