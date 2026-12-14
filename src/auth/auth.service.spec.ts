@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RolNombre } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { OAuth2Client } from 'google-auth-library';
 import { PrismaService } from '../database/prisma.service.js';
 import { AuthService } from './auth.service.js';
 
@@ -61,6 +62,7 @@ describe('AuthService', () => {
           'auth.jwtRefreshSecret':
             'super_refresh_test_key_32_characters_minimum',
           'auth.jwtRefreshExpiresIn': '7d',
+          'auth.googleClientId': 'mock-google-client-id.apps.googleusercontent.com',
         };
         return config[key] ?? defaultValue;
       }),
@@ -347,6 +349,192 @@ describe('AuthService', () => {
           apellido: 'Morales',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('autenticarConGoogle', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('debe lanzar BadRequestException si no se envía token ni idToken', async () => {
+      await expect(service.autenticarConGoogle({})).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('debe lanzar UnauthorizedException si el token de Google es inválido o expirado', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockRejectedValue(new Error('Token expired'));
+
+      await expect(
+        service.autenticarConGoogle({ token: 'token-invalido' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('debe lanzar UnauthorizedException si el payload de Google no tiene correo', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockResolvedValue({
+          getPayload: () => ({ sub: 'google-sub-123' }),
+        } as any);
+
+      await expect(
+        service.autenticarConGoogle({ idToken: 'token-sin-correo' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('debe registrar un nuevo estudiante con Google, asignar plan gratuito y devolver tokens', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockResolvedValue({
+          getPayload: () => ({
+            sub: 'google-sub-nuevo',
+            email: 'Nuevo.Google@gmail.com',
+            given_name: 'María',
+            family_name: 'López',
+            name: 'María López',
+            picture: 'https://example.com/foto.jpg',
+          }),
+        } as any);
+
+      prisma.usuario.findFirst.mockResolvedValueOnce(null);
+      prisma.rol.findUnique.mockResolvedValue({
+        id: 3,
+        nombre: RolNombre.ESTUDIANTE,
+      });
+      prisma.usuario.create.mockResolvedValue({
+        id: 'usr-google-1',
+        correo: 'nuevo.google@gmail.com',
+      });
+      prisma.usuario.findUnique.mockResolvedValueOnce({
+        id: 'usr-google-1',
+        correo: 'nuevo.google@gmail.com',
+        nombre: 'María',
+        apellido: 'López',
+        nombreCompleto: 'María López',
+        cedula: null,
+        programaActivoId: null,
+        activo: true,
+        creadoEn: new Date('2026-10-24T05:00:00.000Z'),
+        roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
+      });
+
+      const resultado = await service.autenticarConGoogle({
+        token: 'token-google-valido',
+      });
+
+      expect(prisma.usuario.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            correo: 'nuevo.google@gmail.com',
+            googleId: 'google-sub-nuevo',
+            proveedorAuth: 'google',
+            correoVerificado: true,
+          }),
+        }),
+      );
+      expect(prisma.usuarioRol.create).toHaveBeenCalled();
+      expect(prisma.suscripcionUsuario.create).toHaveBeenCalled();
+      expect(prisma.sesionAutenticacion.create).toHaveBeenCalled();
+      expect(resultado).toHaveProperty('tokenAcceso');
+      expect(resultado).toHaveProperty('tokens');
+      expect(resultado.usuario.correo).toBe('nuevo.google@gmail.com');
+      expect(resultado.usuario.rol).toBe('estudiante');
+    });
+
+    it('debe iniciar sesión y vincular googleId si el usuario ya existía con cuenta local', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockResolvedValue({
+          getPayload: () => ({
+            sub: 'google-sub-existente',
+            email: 'existente@caces.ec',
+            given_name: 'Juan',
+            family_name: 'Pérez',
+            name: 'Juan Pérez',
+            picture: 'https://example.com/juan.jpg',
+          }),
+        } as any);
+
+      prisma.usuario.findFirst.mockResolvedValueOnce({
+        id: 'usr-local-1',
+        correo: 'existente@caces.ec',
+        nombre: 'Juan',
+        apellido: 'Pérez',
+        nombreCompleto: 'Juan Pérez',
+        cedula: '1710034065',
+        programaActivoId: 1,
+        googleId: null,
+        fotoUrl: null,
+        proveedorAuth: 'local',
+        activo: true,
+        creadoEn: new Date('2026-10-20T05:00:00.000Z'),
+        roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
+      });
+
+      prisma.usuario.update.mockResolvedValueOnce({
+        id: 'usr-local-1',
+        correo: 'existente@caces.ec',
+        nombre: 'Juan',
+        apellido: 'Pérez',
+        nombreCompleto: 'Juan Pérez',
+        cedula: '1710034065',
+        programaActivoId: 1,
+        googleId: 'google-sub-existente',
+        fotoUrl: 'https://example.com/juan.jpg',
+        proveedorAuth: 'google',
+        activo: true,
+        creadoEn: new Date('2026-10-20T05:00:00.000Z'),
+        roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
+      });
+
+      const resultado = await service.autenticarConGoogle({
+        idToken: 'token-google-existente',
+      });
+
+      expect(prisma.usuario.create).not.toHaveBeenCalled();
+      expect(prisma.usuario.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'usr-local-1' },
+          data: expect.objectContaining({
+            googleId: 'google-sub-existente',
+            fotoUrl: 'https://example.com/juan.jpg',
+            proveedorAuth: 'google',
+          }),
+        }),
+      );
+      expect(resultado.usuario.id).toBe('usr-local-1');
+      expect(resultado.usuario.cedula).toBe('1710034065');
+      expect(resultado).toHaveProperty('tokenAcceso');
+    });
+
+    it('debe lanzar UnauthorizedException si la cuenta del usuario está desactivada', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockResolvedValue({
+          getPayload: () => ({
+            sub: 'google-sub-inactivo',
+            email: 'inactivo@caces.ec',
+            given_name: 'Ana',
+            family_name: 'Torres',
+          }),
+        } as any);
+
+      prisma.usuario.findFirst.mockResolvedValueOnce({
+        id: 'usr-inactivo-1',
+        correo: 'inactivo@caces.ec',
+        googleId: 'google-sub-inactivo',
+        fotoUrl: 'https://example.com/ana.jpg',
+        proveedorAuth: 'google',
+        activo: false,
+        roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
+      });
+
+      await expect(
+        service.autenticarConGoogle({ token: 'token-google-inactivo' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });
