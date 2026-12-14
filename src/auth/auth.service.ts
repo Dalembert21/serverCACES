@@ -611,6 +611,11 @@ export class AuthService {
    * Login y Registro unificado en un solo paso
    */
   async autenticarConGoogle(dto: GoogleAuthDto) {
+    const tokenGoogle = dto.token || dto.idToken;
+    if (!tokenGoogle) {
+      throw new BadRequestException('El token de Google es requerido');
+    }
+
     const googleClientId =
       this.configService.get<string>('auth.googleClientId') ||
       process.env.GOOGLE_CLIENT_ID;
@@ -619,7 +624,7 @@ export class AuthService {
     try {
       const googleClient = new OAuth2Client(googleClientId);
       const ticket = await googleClient.verifyIdToken({
-        idToken: dto.token,
+        idToken: tokenGoogle,
         audience: googleClientId,
       });
       payload = ticket.getPayload();
