@@ -164,32 +164,64 @@ export class AuthService {
       [dto.nombre?.trim(), dto.apellido?.trim()].filter(Boolean).join(' ') ||
       'Estudiante CACES';
 
-    // Resolver programa académico inicial si es provisto
-    let programaActivoId: number | null = null;
-    if (dto.programaInicialId) {
-      const progNum = Number(dto.programaInicialId);
-      const prog = await this.prisma.programaAcademico.findFirst({
-        where: {
-          OR: [
-            ...(isNaN(progNum) ? [] : [{ id: progNum }]),
-            { nombre: { equals: dto.programaInicialId.trim(), mode: 'insensitive' } },
-            { nombre: { contains: dto.programaInicialId.replace(/^(prog-|caces-)/i, ''), mode: 'insensitive' } },
-          ],
-        },
-      });
-      if (prog) {
-        programaActivoId = prog.id;
-      }
-    }
-    if (!programaActivoId) {
-      const primerProg = await this.prisma.programaAcademico.findFirst({
-        where: { activo: true },
-        orderBy: { id: 'asc' },
-      });
-      programaActivoId = primerProg?.id || null;
+    // Resolver programa académico inicial de forma obligatoria (nunca asignar uno por defecto silenciosamente)
+    const programaSolicitado = String(dto.programaInicialId ?? '').trim();
+    if (!programaSolicitado) {
+      throw new BadRequestException(
+        'Debes seleccionar el programa académico o especialidad CACES que vas a estudiar.',
+      );
     }
 
-    // Creación transaccional (o actualización de stub incompleto previo): Usuario + Rol + Suscripción Gratuita
+    const progNum = Number(programaSolicitado);
+    const prog = await this.prisma.programaAcademico.findFirst({
+      where: {
+        activo: true,
+        OR: [
+          ...(isNaN(progNum) ? [] : [{ id: progNum }]),
+          { nombre: { equals: programaSolicitado, mode: 'insensitive' } },
+          { nombre: { contains: programaSolicitado.replace(/^(prog-|caces-)/i, ''), mode: 'insensitive' } },
+        ],
+      },
+    });
+    if (!prog) {
+      throw new BadRequestException(
+        'El programa académico seleccionado no es válido o no está disponible.',
+      );
+    }
+    const programaActivoId = prog.id;
+
+    // Resolver plan de suscripción seleccionado de forma obligatoria
+    const planSolicitado = String(dto.planInicialId ?? '').trim();
+    if (!planSolicitado) {
+      throw new BadRequestException(
+        'Debes seleccionar un plan (Plan de Prueba o Plan Pro) para completar tu registro.',
+      );
+    }
+
+    const planNum = Number(planSolicitado);
+    const planSeleccionado = await this.prisma.planSuscripcion.findFirst({
+      where: {
+        activo: true,
+        OR: [
+          ...(isNaN(planNum) ? [] : [{ id: planNum }]),
+          { nombre: { equals: planSolicitado, mode: 'insensitive' } },
+        ],
+      },
+    });
+
+    if (!planSeleccionado) {
+      throw new BadRequestException(
+        'El plan seleccionado no es válido o no está disponible.',
+      );
+    }
+
+    const esPlanPago = Number(planSeleccionado.precioDolares) > 0;
+    const diasVigencia = esPlanPago
+      ? (planSeleccionado.duracionDiasVigencia || 30)
+      : (planSeleccionado.duracionDiasVigencia || 3);
+    const estadoSuscripcionInicial = esPlanPago ? 'PENDIENTE_PAGO' : 'ACTIVA';
+
+    // Creación transaccional (o actualización de stub incompleto previo): Usuario + Rol + Suscripción
     const nuevoUsuario = await this.prisma.$transaction(async (tx) => {
       const usuario = usuarioStubIncompleto
         ? await tx.usuario.update({
@@ -225,28 +257,20 @@ export class AuthService {
           },
         });
 
-        // Crear suscripción inicial en el plan base gratuito (vigencia 1 año)
         const expiraEn = new Date();
-        expiraEn.setDate(expiraEn.getDate() + 365);
+        expiraEn.setDate(expiraEn.getDate() + diasVigencia);
 
-        const planGratuito = await tx.planSuscripcion.findFirst({
-          where: { precioDolares: 0 },
-          orderBy: { id: 'asc' },
+        await tx.suscripcionUsuario.create({
+          data: {
+            usuarioId: usuario.id,
+            planId: planSeleccionado.id,
+            estado: estadoSuscripcionInicial,
+            iniciaEn: new Date(),
+            expiraEn,
+            preguntasGratisConsumidas: 0,
+            simuladoresGratisConsumidos: 0,
+          },
         });
-
-        if (planGratuito) {
-          await tx.suscripcionUsuario.create({
-            data: {
-              usuarioId: usuario.id,
-              planId: planGratuito.id,
-              estado: 'ACTIVA',
-              iniciaEn: new Date(),
-              expiraEn,
-              preguntasGratisConsumidas: 0,
-              simuladoresGratisConsumidos: 0,
-            },
-          });
-        }
       }
 
       return usuario;
@@ -272,7 +296,8 @@ export class AuthService {
       correo: nuevoUsuario.correo,
       rol: 'estudiante',
       roles,
-      programaActivoId: nuevoUsuario.programaActivoId || dto.programaInicialId || 'prog-medicina',
+      programaActivoId: nuevoUsuario.programaActivoId || dto.programaInicialId,
+      estadoPlan: estadoSuscripcionInicial,
       fechaRegistro: (nuevoUsuario.creadoEn || new Date()).toISOString(),
     };
 
@@ -281,6 +306,14 @@ export class AuthService {
       tokens,
       tokenAcceso: tokens.accessToken,
       tokenRefresco: tokens.refreshToken,
+      requiereValidacionPago: esPlanPago,
+      planSeleccionado: {
+        id: planSeleccionado.id,
+        nombre: planSeleccionado.nombre,
+        precioDolares: Number(planSeleccionado.precioDolares),
+        duracionDiasVigencia: diasVigencia,
+        estado: estadoSuscripcionInicial,
+      },
     };
   }
 
