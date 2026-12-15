@@ -113,10 +113,25 @@ export class RegistroDto {
 
   @ApiProperty({
     example: 'prog-medicina',
-    description: 'Especialidad académica CACES seleccionada inicialmente',
+    description: 'Especialidad académica CACES seleccionada obligatoriamente al registrarse',
+    required: true,
+  })
+  @IsNotEmpty({ message: 'Debes seleccionar el programa académico o especialidad CACES que vas a estudiar' })
+  @IsString({ message: 'El programa debe ser una cadena de texto' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  programaInicialId: string;
+
+  @ApiProperty({
+    example: '1',
+    description: 'ID del plan seleccionado al registrarse (opcional; si no se envía, se asigna el Plan de Prueba gratuito de 3 días)',
     required: false,
   })
   @IsOptional()
-  @IsString({ message: 'El programa debe ser una cadena de texto' })
-  programaInicialId?: string;
+  @Transform(({ value }: { value: unknown }) =>
+    value !== undefined && value !== null ? String(value).trim() : value,
+  )
+  @IsString({ message: 'El plan seleccionado debe ser válido' })
+  planInicialId?: string;
 }

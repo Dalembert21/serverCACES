@@ -44,7 +44,13 @@ describe('AuthService', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 1, nombre: 'Medicina' }),
       },
       planSuscripcion: {
-        findFirst: jest.fn().mockResolvedValue({ id: 1, precioDolares: 0, duracionMeses: 12 }),
+        findFirst: jest.fn().mockResolvedValue({
+          id: 1,
+          nombre: 'Acceso Gratuito',
+          precioDolares: 0,
+          duracionDiasVigencia: 3,
+          activo: true,
+        }),
       },
       $transaction: jest.fn((callback) => callback(prisma)),
     };
@@ -98,11 +104,13 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Estudiante',
           apellido: 'Prueba',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(ConflictException);
     });
 
-    it('debe rechazar registro si faltan cédula, nombre o apellido', async () => {
+    it('debe rechazar registro si faltan cédula, nombre, apellido o programa académico', async () => {
       await expect(
         service.registrar({
           correo: 'incompleto@caces.ec',
@@ -110,6 +118,8 @@ describe('AuthService', () => {
           cedula: '',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -120,6 +130,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: '',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -130,8 +142,108 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: '',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
+
+      prisma.usuario.findUnique.mockResolvedValueOnce(null);
+      prisma.rol.findUnique.mockResolvedValueOnce({
+        id: 'rol-1',
+        nombre: RolNombre.ESTUDIANTE,
+      });
+      await expect(
+        service.registrar({
+          correo: 'sinprograma@caces.ec',
+          contrasena: 'Password123!',
+          cedula: '1710034065',
+          nombre: 'Carlos',
+          apellido: 'Morales',
+          programaInicialId: '',
+          planInicialId: '1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('debe asignar automáticamente el Plan de Prueba gratuito (3 días) si no se envía planInicialId', async () => {
+      prisma.usuario.findFirst.mockResolvedValueOnce(null);
+      prisma.rol.findUnique.mockResolvedValueOnce({
+        id: 'rol-1',
+        nombre: RolNombre.ESTUDIANTE,
+      });
+      prisma.planSuscripcion.findFirst.mockResolvedValueOnce({
+        id: 1,
+        nombre: 'Acceso Gratuito',
+        precioDolares: 0,
+        duracionDiasVigencia: 3,
+        activo: true,
+      });
+      prisma.usuario.create.mockResolvedValueOnce({
+        id: 'usr-trial-auto',
+        correo: 'sinplan@caces.ec',
+        cedula: '1710034065',
+        nombre: 'Carlos',
+        apellido: 'Morales',
+        nombreCompleto: 'Carlos Morales',
+        programaActivoId: 1,
+      });
+
+      const res = await service.registrar({
+        correo: 'sinplan@caces.ec',
+        contrasena: 'Password123!',
+        cedula: '1710034065',
+        nombre: 'Carlos',
+        apellido: 'Morales',
+        programaInicialId: 'prog-medicina',
+      });
+
+      expect(res.requiereValidacionPago).toBe(false);
+      expect(res.planSeleccionado?.precioDolares).toBe(0);
+      expect(res.usuario.estadoPlan).toBe('ACTIVA');
+    });
+
+    it('debe crear suscripción PENDIENTE_PAGO y requiereValidacionPago=true si selecciona un plan pago', async () => {
+      prisma.usuario.findUnique.mockResolvedValueOnce(null);
+      prisma.rol.findUnique.mockResolvedValueOnce({
+        id: 'rol-1',
+        nombre: RolNombre.ESTUDIANTE,
+      });
+      prisma.planSuscripcion.findFirst.mockResolvedValueOnce({
+        id: 2,
+        nombre: 'Suscripción Mensual Pro',
+        precioDolares: 14.99,
+        duracionDiasVigencia: 30,
+        activo: true,
+      });
+      prisma.usuario.create.mockResolvedValueOnce({
+        id: 'usr-pro-1',
+        correo: 'pro@caces.ec',
+        cedula: '1710034065',
+        nombre: 'Ana',
+        apellido: 'Vera',
+        nombreCompleto: 'Ana Vera',
+        programaActivoId: 1,
+      });
+
+      const resultado = await service.registrar({
+        correo: 'pro@caces.ec',
+        contrasena: 'Password123!',
+        cedula: '1710034065',
+        nombre: 'Ana',
+        apellido: 'Vera',
+        programaInicialId: 'prog-medicina',
+        planInicialId: '2',
+      });
+
+      expect(resultado.requiereValidacionPago).toBe(true);
+      expect(prisma.suscripcionUsuario.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            planId: 2,
+            estado: 'PENDIENTE_PAGO',
+          }),
+        }),
+      );
     });
 
     it('debe registrar un nuevo estudiante y generar tokens con clave segura', async () => {
@@ -147,6 +259,7 @@ describe('AuthService', () => {
         nombre: 'Nuevo',
         apellido: 'Estudiante',
         nombreCompleto: 'Nuevo Estudiante',
+        programaActivoId: 1,
       });
 
       const resultado = await service.registrar({
@@ -155,6 +268,8 @@ describe('AuthService', () => {
         cedula: '1710034065',
         nombre: 'Nuevo',
         apellido: 'Estudiante',
+        programaInicialId: 'prog-medicina',
+        planInicialId: '1',
       });
 
       expect(resultado).toHaveProperty('tokens');
@@ -226,6 +341,8 @@ describe('AuthService', () => {
           cedula: '2222222222',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -238,6 +355,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: '...',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -250,6 +369,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -260,6 +381,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -272,6 +395,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -284,6 +409,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -294,6 +421,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -306,6 +435,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -318,6 +449,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -330,6 +463,8 @@ describe('AuthService', () => {
           cedula: '1710034065',
           nombre: 'Carlos',
           apellido: 'Morales',
+          programaInicialId: 'prog-medicina',
+          planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
     });
