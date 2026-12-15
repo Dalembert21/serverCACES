@@ -18,7 +18,6 @@ import { Throttle } from '@nestjs/throttler';
 import { UsuarioActual } from '../common/decorators/usuario-actual.decorator.js';
 import type { UsuarioAutenticado } from '../common/interfaces/usuario-autenticado.interface.js';
 import { AuthService } from './auth.service.js';
-import { CompletarPerfilDto } from './dto/completar-perfil.dto.js';
 import { GoogleAuthDto } from './dto/google-auth.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RecuperarClaveDto } from './dto/recuperar-clave.dto.js';
@@ -34,9 +33,9 @@ export class AuthController {
   @Post('google')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Autenticación con Google (Login / Registro unificado)',
+    summary: 'Inicio de sesión con Google (solo cuentas registradas)',
     description:
-      'Valida el ID token emitido por Google Identity Services y autentica o registra al estudiante.',
+      'Valida el token emitido por Google Identity Services y autentica al usuario únicamente si ya posee una cuenta registrada y completa.',
   })
   @ApiResponse({
     status: 200,
@@ -44,40 +43,17 @@ export class AuthController {
   })
   @ApiResponse({
     status: 401,
-    description: 'Token de Google inválido o expirado.',
+    description: 'Token de Google inválido, expirado o cuenta desactivada.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'El correo de Google no está registrado en la plataforma.',
   })
   async loginGoogle(@Body() dto: GoogleAuthDto) {
     const datos = await this.authService.autenticarConGoogle(dto);
     return {
       exito: true,
       mensaje: 'Autenticación con Google exitosa',
-      datos,
-    };
-  }
-
-  @UseGuards(JwtAuthGuard)
-  @Post('completar-perfil')
-  @HttpCode(HttpStatus.OK)
-  @ApiBearerAuth('JWT-auth')
-  @ApiOperation({
-    summary: 'Completar perfil CACES (Cédula y Carrera)',
-    description:
-      'Permite al estudiante ingresar su número de cédula ecuatoriana y carrera oficial tras registrarse con Google.',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Perfil CACES completado correctamente.',
-  })
-  @ApiResponse({
-    status: 400,
-    description: 'La cédula ya está registrada o el formato es inválido.',
-  })
-  async completarPerfil(@Req() req: any, @Body() dto: CompletarPerfilDto) {
-    const usuarioId = req.user?.sub || req.user?.id;
-    const datos = await this.authService.completarPerfil(usuarioId, dto);
-    return {
-      exito: true,
-      mensaje: 'Perfil CACES completado correctamente',
       datos,
     };
   }
