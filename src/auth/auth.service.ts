@@ -623,11 +623,25 @@ export class AuthService {
     let payload: any;
     try {
       const googleClient = new OAuth2Client(googleClientId);
-      const ticket = await googleClient.verifyIdToken({
-        idToken: tokenGoogle,
-        audience: googleClientId,
-      });
-      payload = ticket.getPayload();
+      if (tokenGoogle.split('.').length === 3) {
+        const ticket = await googleClient.verifyIdToken({
+          idToken: tokenGoogle,
+          audience: googleClientId,
+        });
+        payload = ticket.getPayload();
+      } else {
+        const tokenInfo = await googleClient.getTokenInfo(tokenGoogle);
+        if (googleClientId && tokenInfo.aud !== googleClientId) {
+          throw new UnauthorizedException('El token de Google no corresponde a esta aplicación');
+        }
+        const respuestaPerfil = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenGoogle}` },
+        });
+        if (!respuestaPerfil.ok) {
+          throw new UnauthorizedException('No se pudo obtener el perfil de usuario de Google');
+        }
+        payload = await respuestaPerfil.json();
+      }
     } catch (error: any) {
       this.logger.warn(
         `Error al verificar token de Google: ${error?.message || error}`,
