@@ -68,10 +68,10 @@ export class RegistroDto {
 
   @ApiProperty({
     example: 'Carlos',
-    description: 'Primer nombre del estudiante',
-    required: false,
+    description: 'Nombre del estudiante',
+    required: true,
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'El nombre es obligatorio' })
   @IsString({ message: 'El nombre debe ser una cadena de texto' })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -79,14 +79,14 @@ export class RegistroDto {
   @EsNombrePersona({
     message: 'El nombre solo debe contener letras válidas (mínimo 2 letras) sin números ni puntos',
   })
-  nombre?: string;
+  nombre: string;
 
   @ApiProperty({
     example: 'Moreira',
     description: 'Apellido del estudiante',
-    required: false,
+    required: true,
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'El apellido es obligatorio' })
   @IsString({ message: 'El apellido debe ser una cadena de texto' })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -94,14 +94,14 @@ export class RegistroDto {
   @EsNombrePersona({
     message: 'El apellido solo debe contener letras válidas (mínimo 2 letras) sin números ni puntos',
   })
-  apellido?: string;
+  apellido: string;
 
   @ApiProperty({
     example: '1710034065',
     description: 'Cédula de identidad ecuatoriana válida (10 dígitos)',
-    required: false,
+    required: true,
   })
-  @IsOptional()
+  @IsNotEmpty({ message: 'La cédula de identidad es obligatoria' })
   @IsString({ message: 'La cédula debe ser una cadena de texto' })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -109,7 +109,7 @@ export class RegistroDto {
   @EsCedulaEcuatoriana({
     message: 'La cédula de identidad ecuatoriana no es válida',
   })
-  cedula?: string;
+  cedula: string;
 
   @ApiProperty({
     example: 'prog-medicina',

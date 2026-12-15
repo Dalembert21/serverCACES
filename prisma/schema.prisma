@@ -30,7 +30,6 @@ model Usuario {
   correoVerificado     Boolean  @default(false) @map("CORREO_CONFIRMADO")
   programaActivoId     Int?     @map("PROGRAMA_ACTIVO_ID")
   googleId             String?  @unique @map("GOOGLE_ID")
-  fotoUrl              String?  @map("FOTO_URL")
   proveedorAuth        String   @default("local") @map("PROVEEDOR_AUTH")
   creadoEn             DateTime @default(now()) @db.Timestamptz @map("FECHA_REGISTRO")
   actualizadoEn        DateTime @updatedAt @db.Timestamptz @map("FECHA_ACTUALIZACION")

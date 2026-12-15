@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -95,9 +96,43 @@ describe('AuthService', () => {
         service.registrar({
           correo: 'test@caces.ec',
           contrasena: 'Password123!',
-          nombreCompleto: 'Estudiante Prueba',
+          cedula: '1710034065',
+          nombre: 'Estudiante',
+          apellido: 'Prueba',
         }),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('debe rechazar registro si faltan cédula, nombre o apellido', async () => {
+      await expect(
+        service.registrar({
+          correo: 'incompleto@caces.ec',
+          contrasena: 'Password123!',
+          cedula: '',
+          nombre: 'Carlos',
+          apellido: 'Morales',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.registrar({
+          correo: 'incompleto2@caces.ec',
+          contrasena: 'Password123!',
+          cedula: '1710034065',
+          nombre: '',
+          apellido: 'Morales',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.registrar({
+          correo: 'incompleto3@caces.ec',
+          contrasena: 'Password123!',
+          cedula: '1710034065',
+          nombre: 'Carlos',
+          apellido: '',
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('debe registrar un nuevo estudiante y generar tokens con clave segura', async () => {
@@ -109,13 +144,18 @@ describe('AuthService', () => {
       prisma.usuario.create.mockResolvedValue({
         id: 'usr-123',
         correo: 'nuevo@caces.ec',
+        cedula: '1710034065',
+        nombre: 'Nuevo',
+        apellido: 'Estudiante',
         nombreCompleto: 'Nuevo Estudiante',
       });
 
       const resultado = await service.registrar({
         correo: 'nuevo@caces.ec',
         contrasena: 'Password123!',
-        nombreCompleto: 'Nuevo Estudiante',
+        cedula: '1710034065',
+        nombre: 'Nuevo',
+        apellido: 'Estudiante',
       });
 
       expect(resultado).toHaveProperty('tokens');
@@ -175,62 +215,6 @@ describe('AuthService', () => {
       expect(resultado).toHaveProperty('tokens');
       expect(resultado.usuario.id).toBe('usr-1');
       expect(resultado.usuario.roles).toContain(RolNombre.ESTUDIANTE);
-    });
-  });
-
-  describe('completarPerfil', () => {
-    it('debe lanzar BadRequestException si la cédula es una secuencia repetitiva incoherente como 2222222222', async () => {
-      await expect(
-        service.completarPerfil('mi-usuario-id', {
-          cedula: '2222222222',
-          programaActivoId: 'prog-medicina',
-        }),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('debe lanzar BadRequestException si la cédula pertenece a otro usuario', async () => {
-      prisma.usuario.findUnique.mockResolvedValue({
-        id: 'otro-usuario-id',
-        cedula: '1710034065',
-      });
-
-      let error: any;
-      try {
-        await service.completarPerfil('mi-usuario-id', {
-          cedula: '1710034065',
-          programaActivoId: 'prog-medicina',
-        });
-      } catch (e) {
-        error = e;
-      }
-
-      expect(error).toBeInstanceOf(BadRequestException);
-      expect(error.message).toContain('cédula');
-    });
-
-    it('debe actualizar cédula y carrera correctamente con cédula válida', async () => {
-      prisma.usuario.findUnique.mockResolvedValue(null);
-      prisma.usuario.update.mockResolvedValue({
-        id: 'mi-usuario-id',
-        cedula: '1710034065',
-        nombre: 'Carlos',
-        apellido: 'Morales',
-        nombreCompleto: 'Carlos Morales',
-        correo: 'carlos@gmail.com',
-        programaActivoId: 'prog-medicina',
-        creadoEn: new Date('2026-10-24T05:00:00.000Z'),
-        roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
-      });
-
-      const resultado = await service.completarPerfil('mi-usuario-id', {
-        cedula: '1710034065',
-        programaActivoId: 'prog-medicina',
-      });
-
-      expect(resultado.cedula).toBe('1710034065');
-      expect(resultado.programaActivoId).toBe('prog-medicina');
-      expect(resultado.usuario.cedula).toBe('1710034065');
-      expect(resultado).toHaveProperty('tokenAcceso');
     });
   });
 
@@ -369,7 +353,7 @@ describe('AuthService', () => {
         .mockRejectedValue(new Error('Token expired'));
 
       await expect(
-        service.autenticarConGoogle({ token: 'token-invalido' }),
+        service.autenticarConGoogle({ token: 'a.b.c' }),
       ).rejects.toThrow(UnauthorizedException);
     });
 
@@ -381,11 +365,11 @@ describe('AuthService', () => {
         } as any);
 
       await expect(
-        service.autenticarConGoogle({ idToken: 'token-sin-correo' }),
+        service.autenticarConGoogle({ idToken: 'a.b.c' }),
       ).rejects.toThrow(UnauthorizedException);
     });
 
-    it('debe registrar un nuevo estudiante con Google, asignar plan gratuito y devolver tokens', async () => {
+    it('debe lanzar NotFoundException y NO crear usuario si el correo de Google no está registrado', async () => {
       jest
         .spyOn(OAuth2Client.prototype, 'verifyIdToken')
         .mockResolvedValue({
@@ -395,53 +379,41 @@ describe('AuthService', () => {
             given_name: 'María',
             family_name: 'López',
             name: 'María López',
-            picture: 'https://example.com/foto.jpg',
           }),
         } as any);
 
       prisma.usuario.findFirst.mockResolvedValueOnce(null);
-      prisma.rol.findUnique.mockResolvedValue({
-        id: 3,
-        nombre: RolNombre.ESTUDIANTE,
-      });
-      prisma.usuario.create.mockResolvedValue({
-        id: 'usr-google-1',
-        correo: 'nuevo.google@gmail.com',
-      });
-      prisma.usuario.findUnique.mockResolvedValueOnce({
-        id: 'usr-google-1',
-        correo: 'nuevo.google@gmail.com',
-        nombre: 'María',
-        apellido: 'López',
-        nombreCompleto: 'María López',
+
+      await expect(
+        service.autenticarConGoogle({ token: 'a.b.c' }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(prisma.usuario.create).not.toHaveBeenCalled();
+      expect(prisma.sesionAutenticacion.create).not.toHaveBeenCalled();
+    });
+
+    it('debe lanzar NotFoundException si el usuario de Google no tiene registro completo (sin cédula o carrera)', async () => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockResolvedValue({
+          getPayload: () => ({
+            sub: 'google-sub-incompleto',
+            email: 'incompleto@gmail.com',
+          }),
+        } as any);
+
+      prisma.usuario.findFirst.mockResolvedValueOnce({
+        id: 'usr-incompleto-1',
+        correo: 'incompleto@gmail.com',
         cedula: null,
         programaActivoId: null,
         activo: true,
-        creadoEn: new Date('2026-10-24T05:00:00.000Z'),
         roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
       });
 
-      const resultado = await service.autenticarConGoogle({
-        token: 'token-google-valido',
-      });
-
-      expect(prisma.usuario.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            correo: 'nuevo.google@gmail.com',
-            googleId: 'google-sub-nuevo',
-            proveedorAuth: 'google',
-            correoVerificado: true,
-          }),
-        }),
-      );
-      expect(prisma.usuarioRol.create).toHaveBeenCalled();
-      expect(prisma.suscripcionUsuario.create).toHaveBeenCalled();
-      expect(prisma.sesionAutenticacion.create).toHaveBeenCalled();
-      expect(resultado).toHaveProperty('tokenAcceso');
-      expect(resultado).toHaveProperty('tokens');
-      expect(resultado.usuario.correo).toBe('nuevo.google@gmail.com');
-      expect(resultado.usuario.rol).toBe('estudiante');
+      await expect(
+        service.autenticarConGoogle({ token: 'a.b.c' }),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('debe iniciar sesión y vincular googleId si el usuario ya existía con cuenta local', async () => {
@@ -454,7 +426,6 @@ describe('AuthService', () => {
             given_name: 'Juan',
             family_name: 'Pérez',
             name: 'Juan Pérez',
-            picture: 'https://example.com/juan.jpg',
           }),
         } as any);
 
@@ -467,7 +438,6 @@ describe('AuthService', () => {
         cedula: '1710034065',
         programaActivoId: 1,
         googleId: null,
-        fotoUrl: null,
         proveedorAuth: 'local',
         activo: true,
         creadoEn: new Date('2026-10-20T05:00:00.000Z'),
@@ -483,7 +453,6 @@ describe('AuthService', () => {
         cedula: '1710034065',
         programaActivoId: 1,
         googleId: 'google-sub-existente',
-        fotoUrl: 'https://example.com/juan.jpg',
         proveedorAuth: 'google',
         activo: true,
         creadoEn: new Date('2026-10-20T05:00:00.000Z'),
@@ -491,7 +460,7 @@ describe('AuthService', () => {
       });
 
       const resultado = await service.autenticarConGoogle({
-        idToken: 'token-google-existente',
+        idToken: 'a.b.c',
       });
 
       expect(prisma.usuario.create).not.toHaveBeenCalled();
@@ -500,7 +469,6 @@ describe('AuthService', () => {
           where: { id: 'usr-local-1' },
           data: expect.objectContaining({
             googleId: 'google-sub-existente',
-            fotoUrl: 'https://example.com/juan.jpg',
             proveedorAuth: 'google',
           }),
         }),
@@ -526,14 +494,13 @@ describe('AuthService', () => {
         id: 'usr-inactivo-1',
         correo: 'inactivo@caces.ec',
         googleId: 'google-sub-inactivo',
-        fotoUrl: 'https://example.com/ana.jpg',
         proveedorAuth: 'google',
         activo: false,
         roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
       });
 
       await expect(
-        service.autenticarConGoogle({ token: 'token-google-inactivo' }),
+        service.autenticarConGoogle({ token: 'a.b.c' }),
       ).rejects.toThrow(UnauthorizedException);
     });
   });

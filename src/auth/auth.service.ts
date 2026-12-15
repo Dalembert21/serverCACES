@@ -21,7 +21,6 @@ import {
   validarClaveSegura,
   validarNombrePersona,
 } from '../common/index.js';
-import { CompletarPerfilDto } from './dto/completar-perfil.dto.js';
 import { GoogleAuthDto } from './dto/google-auth.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegistroDto } from './dto/registro.dto.js';
@@ -53,33 +52,39 @@ export class AuthService {
   async registrar(dto: RegistroDto) {
     const correo = dto.correo.toLowerCase().trim();
 
-    // Validación rigurosa de cédula ecuatoriana si es provista
-    if (dto.cedula) {
-      const valCedula = validarCedulaEcuatoriana(dto.cedula);
-      if (!valCedula.esValida) {
-        throw new BadRequestException(
-          valCedula.motivo || 'La cédula de identidad no es válida',
-        );
-      }
+    // Validación obligatoria y rigurosa de cédula ecuatoriana
+    const cedulaLimpia = dto.cedula?.trim();
+    if (!cedulaLimpia) {
+      throw new BadRequestException('La cédula de identidad es obligatoria');
+    }
+    const valCedula = validarCedulaEcuatoriana(cedulaLimpia);
+    if (!valCedula.esValida) {
+      throw new BadRequestException(
+        valCedula.motivo || 'La cédula de identidad no es válida',
+      );
     }
 
-    // Validación de nombres y apellidos (evitar puntos, símbolos o valores incoherentes)
-    if (dto.nombre) {
-      const valNombre = validarNombrePersona(dto.nombre);
-      if (!valNombre.esValido) {
-        throw new BadRequestException(
-          valNombre.motivo || 'El nombre ingresado no es válido',
-        );
-      }
+    // Validación obligatoria de nombre y apellido reales
+    const nombreLimpio = dto.nombre?.trim();
+    if (!nombreLimpio) {
+      throw new BadRequestException('El nombre es obligatorio');
+    }
+    const valNombre = validarNombrePersona(nombreLimpio);
+    if (!valNombre.esValido) {
+      throw new BadRequestException(
+        valNombre.motivo || 'El nombre ingresado no es válido',
+      );
     }
 
-    if (dto.apellido) {
-      const valApellido = validarNombrePersona(dto.apellido);
-      if (!valApellido.esValido) {
-        throw new BadRequestException(
-          valApellido.motivo || 'El apellido ingresado no es válido',
-        );
-      }
+    const apellidoLimpio = dto.apellido?.trim();
+    if (!apellidoLimpio) {
+      throw new BadRequestException('El apellido es obligatorio');
+    }
+    const valApellido = validarNombrePersona(apellidoLimpio);
+    if (!valApellido.esValido) {
+      throw new BadRequestException(
+        valApellido.motivo || 'El apellido ingresado no es válido',
+      );
     }
 
     const usuarioExistente = await this.prisma.usuario.findFirst({
@@ -91,17 +96,41 @@ export class AuthService {
       },
     });
 
+    // Permitir completar el registro si existía un registro previo incompleto creado solo por Google (sin cédula ni clave)
+    let usuarioStubIncompleto: typeof usuarioExistente = null;
     if (usuarioExistente) {
       const coincideCorreo =
         usuarioExistente.correo.toLowerCase().trim() === correo;
-      if (coincideCorreo) {
+      const esStubGoogleIncompleto =
+        coincideCorreo &&
+        !usuarioExistente.cedula &&
+        !usuarioExistente.contrasenaHash &&
+        usuarioExistente.proveedorAuth === 'google';
+
+      if (esStubGoogleIncompleto) {
+        if (dto.cedula) {
+          const otraCedula = await this.prisma.usuario.findFirst({
+            where: {
+              cedula: dto.cedula.trim(),
+              NOT: { id: usuarioExistente.id },
+            },
+          });
+          if (otraCedula) {
+            throw new ConflictException(
+              'El número de cédula de identidad ya se encuentra registrado en el sistema.',
+            );
+          }
+        }
+        usuarioStubIncompleto = usuarioExistente;
+      } else if (coincideCorreo) {
         throw new ConflictException(
           'El correo electrónico ya se encuentra registrado. Por favor, inicia sesión con tus credenciales o solicita la recuperación de tu contraseña.',
         );
+      } else {
+        throw new ConflictException(
+          'El número de cédula de identidad ya se encuentra registrado en el sistema.',
+        );
       }
-      throw new ConflictException(
-        'El número de cédula de identidad ya se encuentra registrado en el sistema.',
-      );
     }
 
     const passwordPlano = dto.contrasena || dto.clave;
@@ -160,50 +189,64 @@ export class AuthService {
       programaActivoId = primerProg?.id || null;
     }
 
-    // Creación transaccional: Usuario + Asignación de Rol + Suscripción Inicial Gratuita
+    // Creación transaccional (o actualización de stub incompleto previo): Usuario + Rol + Suscripción Gratuita
     const nuevoUsuario = await this.prisma.$transaction(async (tx) => {
-      const usuario = await tx.usuario.create({
-        data: {
-          correo,
-          cedula: dto.cedula?.trim() || null,
-          nombre: dto.nombre?.trim() || null,
-          apellido: dto.apellido?.trim() || null,
-          nombreCompleto,
-          contrasenaHash,
-          programaActivoId,
-          proveedorAuth: 'local',
-          correoVerificado: false,
-        },
-      });
+      const usuario = usuarioStubIncompleto
+        ? await tx.usuario.update({
+            where: { id: usuarioStubIncompleto.id },
+            data: {
+              cedula: dto.cedula?.trim() || null,
+              nombre: dto.nombre?.trim() || usuarioStubIncompleto.nombre,
+              apellido: dto.apellido?.trim() || usuarioStubIncompleto.apellido,
+              nombreCompleto,
+              contrasenaHash,
+              programaActivoId,
+            },
+          })
+        : await tx.usuario.create({
+            data: {
+              correo,
+              cedula: dto.cedula?.trim() || null,
+              nombre: dto.nombre?.trim() || null,
+              apellido: dto.apellido?.trim() || null,
+              nombreCompleto,
+              contrasenaHash,
+              programaActivoId,
+              proveedorAuth: 'local',
+              correoVerificado: false,
+            },
+          });
 
-      await tx.usuarioRol.create({
-        data: {
-          usuarioId: usuario.id,
-          rolId: rolEstudiante.id,
-        },
-      });
-
-      // Crear suscripción inicial en el plan base gratuito (vigencia 1 año)
-      const expiraEn = new Date();
-      expiraEn.setDate(expiraEn.getDate() + 365);
-
-      const planGratuito = await tx.planSuscripcion.findFirst({
-        where: { precioDolares: 0 },
-        orderBy: { id: 'asc' },
-      });
-
-      if (planGratuito) {
-        await tx.suscripcionUsuario.create({
+      if (!usuarioStubIncompleto) {
+        await tx.usuarioRol.create({
           data: {
             usuarioId: usuario.id,
-            planId: planGratuito.id,
-            estado: 'ACTIVA',
-            iniciaEn: new Date(),
-            expiraEn,
-            preguntasGratisConsumidas: 0,
-            simuladoresGratisConsumidos: 0,
+            rolId: rolEstudiante.id,
           },
         });
+
+        // Crear suscripción inicial en el plan base gratuito (vigencia 1 año)
+        const expiraEn = new Date();
+        expiraEn.setDate(expiraEn.getDate() + 365);
+
+        const planGratuito = await tx.planSuscripcion.findFirst({
+          where: { precioDolares: 0 },
+          orderBy: { id: 'asc' },
+        });
+
+        if (planGratuito) {
+          await tx.suscripcionUsuario.create({
+            data: {
+              usuarioId: usuario.id,
+              planId: planGratuito.id,
+              estado: 'ACTIVA',
+              iniciaEn: new Date(),
+              expiraEn,
+              preguntasGratisConsumidas: 0,
+              simuladoresGratisConsumidos: 0,
+            },
+          });
+        }
       }
 
       return usuario;
@@ -544,7 +587,6 @@ export class AuthService {
         cedula: true,
         programaActivoId: true,
         googleId: true,
-        fotoUrl: true,
         proveedorAuth: true,
         telefonoContacto: true,
         activo: true,
@@ -655,14 +697,16 @@ export class AuthService {
       );
     }
 
-    const { email, sub: googleId, given_name, family_name, name, picture } =
-      payload;
+    const { email, sub: googleId } = payload;
     const correoNormalizado = email.toLowerCase().trim();
 
     // 2. Buscar si el usuario ya existe por Google ID o por Correo
     let usuario = await this.prisma.usuario.findFirst({
       where: {
-        OR: [{ googleId }, { correo: correoNormalizado }],
+        OR: [
+          { googleId },
+          { correo: { equals: correoNormalizado, mode: 'insensitive' } },
+        ],
       },
       include: {
         roles: {
@@ -673,100 +717,10 @@ export class AuthService {
       },
     });
 
-    const primerNombre = given_name || name?.split(' ')[0] || 'Estudiante';
-    const apellidos = family_name || name?.split(' ').slice(1).join(' ') || '';
-    const nombreCompleto =
-      [primerNombre, apellidos].filter(Boolean).join(' ') || 'Estudiante CACES';
-
+    // No se permite iniciar sesión automáticamente con correos no registrados: debe registrarse primero
     if (!usuario) {
-      // 3. Crear usuario nuevo si no existe (sin cédula ni programa inicialmente)
-      const rolEstudiante = await this.prisma.rol.findUnique({
-        where: { nombre: RolNombre.ESTUDIANTE },
-      });
-
-      usuario = await this.prisma.$transaction(async (tx) => {
-        const nuevo = await tx.usuario.create({
-          data: {
-            correo: correoNormalizado,
-            nombre: primerNombre,
-            apellido: apellidos,
-            nombreCompleto,
-            googleId,
-            fotoUrl: picture || null,
-            proveedorAuth: 'google',
-            correoVerificado: true,
-          },
-        });
-
-        if (rolEstudiante) {
-          await tx.usuarioRol.create({
-            data: {
-              usuarioId: nuevo.id,
-              rolId: rolEstudiante.id,
-            },
-          });
-        }
-
-        // Crear suscripción inicial en el plan base gratuito (vigencia 1 año)
-        const expiraEn = new Date();
-        expiraEn.setDate(expiraEn.getDate() + 365);
-
-        const planGratuito = await tx.planSuscripcion.findFirst({
-          where: { precioDolares: 0 },
-          orderBy: { id: 'asc' },
-        });
-
-        if (planGratuito) {
-          await tx.suscripcionUsuario.create({
-            data: {
-              usuarioId: nuevo.id,
-              planId: planGratuito.id,
-              estado: 'ACTIVA',
-              iniciaEn: new Date(),
-              expiraEn,
-              preguntasGratisConsumidas: 0,
-              simuladoresGratisConsumidos: 0,
-            },
-          });
-        }
-
-        return tx.usuario.findUnique({
-          where: { id: nuevo.id },
-          include: {
-            roles: {
-              include: {
-                rol: true,
-              },
-            },
-          },
-        }) as Promise<any>;
-      });
-    } else {
-      // Si existía con correo local pero ahora usa Google, vinculamos su googleId y foto
-      const datosActualizar: any = {};
-      if (!usuario.googleId) datosActualizar.googleId = googleId;
-      if (!usuario.fotoUrl && picture) datosActualizar.fotoUrl = picture;
-      if (usuario.proveedorAuth === 'local')
-        datosActualizar.proveedorAuth = 'google';
-
-      if (Object.keys(datosActualizar).length > 0) {
-        usuario = await this.prisma.usuario.update({
-          where: { id: usuario.id },
-          data: datosActualizar,
-          include: {
-            roles: {
-              include: {
-                rol: true,
-              },
-            },
-          },
-        });
-      }
-    }
-
-    if (!usuario) {
-      throw new UnauthorizedException(
-        'No se pudo completar el registro o autenticación del usuario con Google',
+      throw new NotFoundException(
+        'Este correo electrónico aún no está registrado en AtuRitmo. Por favor, regístrate para crear tu cuenta.',
       );
     }
 
@@ -780,11 +734,39 @@ export class AuthService {
     const esAdmin =
       roles.includes(RolNombre.SUPERADMIN) ||
       roles.includes(RolNombre.TESORERIA);
+
+    // Si existía un registro incompleto sin cédula o carrera (no admin), exigir registro completo
+    if (!esAdmin && (!usuario.cedula || !usuario.programaActivoId)) {
+      throw new NotFoundException(
+        'Tu cuenta aún no tiene un registro completo en AtuRitmo. Por favor, completa el formulario de registro.',
+      );
+    }
+
+    // Si existía con correo local pero ahora usa Google, vinculamos su googleId
+    const datosActualizar: any = {};
+    if (!usuario.googleId) datosActualizar.googleId = googleId;
+    if (usuario.proveedorAuth === 'local')
+      datosActualizar.proveedorAuth = 'google';
+
+    if (Object.keys(datosActualizar).length > 0) {
+      usuario = await this.prisma.usuario.update({
+        where: { id: usuario.id },
+        data: datosActualizar,
+        include: {
+          roles: {
+            include: {
+              rol: true,
+            },
+          },
+        },
+      });
+    }
+
     const rolFront = esAdmin
       ? 'administrador_academico'
       : (roles[0]?.toLowerCase() || 'estudiante');
 
-    // 4. Generar Tokens y registrar sesión
+    // 3. Generar Tokens y registrar sesión
     const tokens = await this.generarYGuardarTokens(
       usuario.id,
       usuario.correo,
@@ -798,6 +780,10 @@ export class AuthService {
       usuario.apellido ||
       usuario.nombreCompleto?.split(' ').slice(1).join(' ') ||
       '';
+    const nombreCompleto =
+      usuario.nombreCompleto ||
+      [nombreUsuario, apellidoUsuario].filter(Boolean).join(' ') ||
+      'Estudiante CACES';
 
     const usuarioFormateado = {
       id: usuario.id,
@@ -816,110 +802,6 @@ export class AuthService {
       tokenAcceso,
       tokens,
       usuario: usuarioFormateado,
-    };
-  }
-
-  /**
-   * Completar Perfil CACES (Cédula y Carrera obligatorias tras onboarding con Google)
-   */
-  async completarPerfil(usuarioId: string, dto: CompletarPerfilDto) {
-    const cedulaLimpia = dto.cedula.trim();
-
-    // 1. Validar algoritmo de cédula ecuatoriana
-    const valCedula = validarCedulaEcuatoriana(cedulaLimpia);
-    if (!valCedula.esValida) {
-      throw new BadRequestException(
-        valCedula.motivo || 'La cédula de identidad ecuatoriana no es válida',
-      );
-    }
-
-    // 2. Validar que la cédula no pertenezca a otro estudiante
-    const cedulaExistente = await this.prisma.usuario.findUnique({
-      where: { cedula: cedulaLimpia },
-    });
-
-    if (cedulaExistente && cedulaExistente.id !== usuarioId) {
-      throw new BadRequestException(
-        'El número de cédula ya se encuentra registrado por otro usuario',
-      );
-    }
-
-    // 2. Resolver programa académico válido
-    let programaActivoId: number | null = null;
-    const progStr = String(dto.programaActivoId || '').trim();
-    const progNum = Number(progStr);
-    const prog = await this.prisma.programaAcademico.findFirst({
-      where: {
-        OR: [
-          ...(isNaN(progNum) ? [] : [{ id: progNum }]),
-          { nombre: { equals: progStr, mode: 'insensitive' } },
-          { nombre: { contains: progStr.replace(/^(prog-|caces-)/i, ''), mode: 'insensitive' } },
-        ],
-      },
-    });
-    if (prog) {
-      programaActivoId = prog.id;
-    }
-
-    // 3. Actualizar datos en la base de datos
-    const usuarioActualizado = await this.prisma.usuario.update({
-      where: { id: usuarioId },
-      data: {
-        cedula: cedulaLimpia,
-        programaActivoId,
-      },
-      include: {
-        roles: {
-          include: {
-            rol: true,
-          },
-        },
-      },
-    });
-
-    const roles = usuarioActualizado.roles?.map((r: any) => r.rol.nombre) || [
-      RolNombre.ESTUDIANTE,
-    ];
-    const esAdmin =
-      roles.includes(RolNombre.SUPERADMIN) ||
-      roles.includes(RolNombre.TESORERIA);
-    const rolFront = esAdmin
-      ? 'administrador_academico'
-      : (roles[0]?.toLowerCase() || 'estudiante');
-
-    const nombre =
-      usuarioActualizado.nombre ||
-      usuarioActualizado.nombreCompleto?.split(' ')[0] ||
-      'Estudiante';
-    const apellido =
-      usuarioActualizado.apellido ||
-      usuarioActualizado.nombreCompleto?.split(' ').slice(1).join(' ') ||
-      '';
-
-    const usuarioFormateado = {
-      id: usuarioActualizado.id,
-      cedula: usuarioActualizado.cedula,
-      nombre,
-      apellido,
-      nombreCompleto: usuarioActualizado.nombreCompleto,
-      correo: usuarioActualizado.correo,
-      rol: rolFront,
-      roles,
-      programaActivoId: usuarioActualizado.programaActivoId,
-      fechaRegistro: (usuarioActualizado.creadoEn || new Date()).toISOString(),
-    };
-
-    // Generar un token actualizado para comodidad del cliente
-    const tokens = await this.generarYGuardarTokens(
-      usuarioActualizado.id,
-      usuarioActualizado.correo,
-      roles,
-    );
-
-    return {
-      ...usuarioFormateado,
-      usuario: usuarioFormateado,
-      tokenAcceso: tokens.accessToken,
     };
   }
 
