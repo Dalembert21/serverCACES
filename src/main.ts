@@ -28,8 +28,12 @@ async function bootstrap() {
     ? corsRaw.split(',').map((o) => o.trim())
     : corsRaw;
 
-  // Seguridad: Helmet
-  app.use(helmet());
+  // Seguridad: Helmet (permitiendo comunicación con popups OAuth de Google)
+  app.use(
+    helmet({
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    }),
+  );
 
   // Seguridad: CORS
   app.enableCors({
