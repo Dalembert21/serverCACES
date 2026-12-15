@@ -190,24 +190,30 @@ export class AuthService {
     }
     const programaActivoId = prog.id;
 
-    // Resolver plan de suscripción seleccionado de forma obligatoria
+    // Resolver plan de suscripción: si no se envía, asignar automáticamente el Plan de Prueba gratuito (3 días)
     const planSolicitado = String(dto.planInicialId ?? '').trim();
-    if (!planSolicitado) {
-      throw new BadRequestException(
-        'Debes seleccionar un plan (Plan de Prueba o Plan Pro) para completar tu registro.',
-      );
-    }
+    let planSeleccionado = null;
 
-    const planNum = Number(planSolicitado);
-    const planSeleccionado = await this.prisma.planSuscripcion.findFirst({
-      where: {
-        activo: true,
-        OR: [
-          ...(isNaN(planNum) ? [] : [{ id: planNum }]),
-          { nombre: { equals: planSolicitado, mode: 'insensitive' } },
-        ],
-      },
-    });
+    if (planSolicitado) {
+      const planNum = Number(planSolicitado);
+      planSeleccionado = await this.prisma.planSuscripcion.findFirst({
+        where: {
+          activo: true,
+          OR: [
+            ...(isNaN(planNum) ? [] : [{ id: planNum }]),
+            { nombre: { equals: planSolicitado, mode: 'insensitive' } },
+          ],
+        },
+      });
+    } else {
+      planSeleccionado = await this.prisma.planSuscripcion.findFirst({
+        where: {
+          activo: true,
+          precioDolares: 0,
+        },
+        orderBy: { id: 'asc' },
+      });
+    }
 
     if (!planSeleccionado) {
       throw new BadRequestException(

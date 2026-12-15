@@ -163,23 +163,43 @@ describe('AuthService', () => {
           planInicialId: '1',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
 
-      prisma.usuario.findUnique.mockResolvedValueOnce(null);
+    it('debe asignar automáticamente el Plan de Prueba gratuito (3 días) si no se envía planInicialId', async () => {
+      prisma.usuario.findFirst.mockResolvedValueOnce(null);
       prisma.rol.findUnique.mockResolvedValueOnce({
         id: 'rol-1',
         nombre: RolNombre.ESTUDIANTE,
       });
-      await expect(
-        service.registrar({
-          correo: 'sinplan@caces.ec',
-          contrasena: 'Password123!',
-          cedula: '1710034065',
-          nombre: 'Carlos',
-          apellido: 'Morales',
-          programaInicialId: 'prog-medicina',
-          planInicialId: '',
-        }),
-      ).rejects.toThrow(BadRequestException);
+      prisma.planSuscripcion.findFirst.mockResolvedValueOnce({
+        id: 1,
+        nombre: 'Acceso Gratuito',
+        precioDolares: 0,
+        duracionDiasVigencia: 3,
+        activo: true,
+      });
+      prisma.usuario.create.mockResolvedValueOnce({
+        id: 'usr-trial-auto',
+        correo: 'sinplan@caces.ec',
+        cedula: '1710034065',
+        nombre: 'Carlos',
+        apellido: 'Morales',
+        nombreCompleto: 'Carlos Morales',
+        programaActivoId: 1,
+      });
+
+      const res = await service.registrar({
+        correo: 'sinplan@caces.ec',
+        contrasena: 'Password123!',
+        cedula: '1710034065',
+        nombre: 'Carlos',
+        apellido: 'Morales',
+        programaInicialId: 'prog-medicina',
+      });
+
+      expect(res.requiereValidacionPago).toBe(false);
+      expect(res.planSeleccionado?.precioDolares).toBe(0);
+      expect(res.usuario.estadoPlan).toBe('ACTIVA');
     });
 
     it('debe crear suscripción PENDIENTE_PAGO y requiereValidacionPago=true si selecciona un plan pago', async () => {

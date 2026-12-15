@@ -703,7 +703,28 @@ export class AdminService {
     }
 
     const plan = transaccion.suscripcion.plan;
-    const expiraEn = new Date();
+    const ahora = new Date();
+
+    // Si el estudiante renueva anticipadamente (ej. faltando 5 días), conservar los días restantes
+    // sumando la nueva vigencia a partir de su fecha de expiración actual.
+    const suscripcionActivaPrevia = await this.prisma.suscripcionUsuario.findFirst({
+      where: {
+        usuarioId: transaccion.usuarioPagadorId,
+        estado: 'ACTIVA',
+        expiraEn: { gt: ahora },
+        id: { not: transaccion.suscripcionUsuarioId },
+      },
+      include: { plan: true },
+      orderBy: { expiraEn: 'desc' },
+    });
+
+    const esRenovacionConDiasRestantes =
+      suscripcionActivaPrevia && Number(suscripcionActivaPrevia.plan.precioDolares) > 0;
+    const fechaBase = esRenovacionConDiasRestantes
+      ? new Date(suscripcionActivaPrevia.expiraEn)
+      : new Date(ahora);
+
+    const expiraEn = new Date(fechaBase);
     expiraEn.setDate(expiraEn.getDate() + (plan.duracionDiasVigencia || 30));
 
     await this.prisma.$transaction(async (tx) => {
@@ -716,11 +737,23 @@ export class AdminService {
         },
       });
 
+      // Cerrar suscripciones activas previas para mantener una sola suscripción activa vigente
+      await tx.suscripcionUsuario.updateMany({
+        where: {
+          usuarioId: transaccion.usuarioPagadorId,
+          estado: 'ACTIVA',
+          id: { not: transaccion.suscripcionUsuarioId },
+        },
+        data: {
+          estado: 'VENCIDA',
+        },
+      });
+
       await tx.suscripcionUsuario.update({
         where: { id: transaccion.suscripcionUsuarioId },
         data: {
           estado: 'ACTIVA',
-          iniciaEn: new Date(),
+          iniciaEn: ahora,
           expiraEn,
         },
       });

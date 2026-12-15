@@ -3,9 +3,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service.js';
+import { SuscripcionesService } from '../suscripciones/suscripciones.service.js';
 import { IniciarSimuladorDto } from './dto/iniciar-simulador.dto.js';
 import { FinalizarSimuladorDto } from './dto/finalizar-simulador.dto.js';
 
@@ -13,7 +15,10 @@ import { FinalizarSimuladorDto } from './dto/finalizar-simulador.dto.js';
 export class SimuladoresService {
   private readonly logger = new Logger(SimuladoresService.name);
 
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly suscripcionesService?: SuscripcionesService,
+  ) {}
 
   /**
    * Obtiene la configuración oficial del simulacro para una carrera
@@ -66,6 +71,10 @@ export class SimuladoresService {
    * Inicia un nuevo intento de simulador y descuenta cuota gratuita si aplica
    */
   async iniciarIntento(dto: IniciarSimuladorDto, usuarioId?: string) {
+    if (usuarioId && this.suscripcionesService) {
+      await this.suscripcionesService.verificarAccesoEstudiante(usuarioId, true);
+    }
+
     const config = await this.obtenerConfiguracion(dto.programaId);
 
     // Si no hay usuario autenticado, generar sesión temporal de simulación

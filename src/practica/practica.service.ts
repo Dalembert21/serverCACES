@@ -1,12 +1,16 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
+import { SuscripcionesService } from '../suscripciones/suscripciones.service.js';
 import { ResponderPreguntaDto } from './dto/responder-pregunta.dto.js';
 
 @Injectable()
 export class PracticaService {
   private readonly logger = new Logger(PracticaService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly suscripcionesService?: SuscripcionesService,
+  ) {}
 
   /**
    * Obtiene banco de preguntas formateado exactamente según PreguntaAcademica.
@@ -183,6 +187,10 @@ export class PracticaService {
    * Valida la respuesta enviada por el estudiante y registra progreso cognitivo
    */
   async registrarRespuesta(dto: ResponderPreguntaDto, usuarioId?: string) {
+    if (usuarioId && this.suscripcionesService) {
+      await this.suscripcionesService.verificarAccesoEstudiante(usuarioId, false);
+    }
+
     const opcion = await this.prisma.preguntaOpcion.findUnique({
       where: { id: dto.opcionId },
       include: {

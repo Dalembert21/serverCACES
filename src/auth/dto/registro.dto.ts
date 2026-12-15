@@ -125,13 +125,13 @@ export class RegistroDto {
 
   @ApiProperty({
     example: '1',
-    description: 'ID del plan seleccionado al registrarse (Plan de Prueba 3 días o Plan Pro)',
-    required: true,
+    description: 'ID del plan seleccionado al registrarse (opcional; si no se envía, se asigna el Plan de Prueba gratuito de 3 días)',
+    required: false,
   })
-  @IsNotEmpty({ message: 'Debes seleccionar un plan (Plan de Prueba o Plan Pro) para registrarte' })
+  @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
     value !== undefined && value !== null ? String(value).trim() : value,
   )
   @IsString({ message: 'El plan seleccionado debe ser válido' })
-  planInicialId: string;
+  planInicialId?: string;
 }
