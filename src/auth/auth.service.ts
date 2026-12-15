@@ -719,9 +719,12 @@ export class AuthService {
 
     // No se permite iniciar sesión automáticamente con correos no registrados: debe registrarse primero
     if (!usuario) {
-      throw new NotFoundException(
-        'Este correo electrónico aún no está registrado en AtuRitmo. Por favor, regístrate para crear tu cuenta.',
-      );
+      return {
+        requiereRegistro: true,
+        correo: correoNormalizado,
+        mensaje:
+          'Este correo electrónico aún no está registrado en AtuRitmo. Por favor, regístrate para crear tu cuenta.',
+      };
     }
 
     if (!usuario.activo) {
@@ -737,9 +740,12 @@ export class AuthService {
 
     // Si existía un registro incompleto sin cédula o carrera (no admin), exigir registro completo
     if (!esAdmin && (!usuario.cedula || !usuario.programaActivoId)) {
-      throw new NotFoundException(
-        'Tu cuenta aún no tiene un registro completo en AtuRitmo. Por favor, completa el formulario de registro.',
-      );
+      return {
+        requiereRegistro: true,
+        correo: usuario.correo,
+        mensaje:
+          'Tu cuenta aún no tiene un registro completo en AtuRitmo. Por favor, completa el formulario de registro.',
+      };
     }
 
     // Si existía con correo local pero ahora usa Google, vinculamos su googleId

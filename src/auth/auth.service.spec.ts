@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -369,7 +368,7 @@ describe('AuthService', () => {
       ).rejects.toThrow(UnauthorizedException);
     });
 
-    it('debe lanzar NotFoundException y NO crear usuario si el correo de Google no está registrado', async () => {
+    it('debe devolver requiereRegistro: true y NO crear usuario si el correo de Google no está registrado', async () => {
       jest
         .spyOn(OAuth2Client.prototype, 'verifyIdToken')
         .mockResolvedValue({
@@ -384,15 +383,15 @@ describe('AuthService', () => {
 
       prisma.usuario.findFirst.mockResolvedValueOnce(null);
 
-      await expect(
-        service.autenticarConGoogle({ token: 'a.b.c' }),
-      ).rejects.toThrow(NotFoundException);
+      const resultado: any = await service.autenticarConGoogle({ token: 'a.b.c' });
 
+      expect(resultado.requiereRegistro).toBe(true);
+      expect(resultado.correo).toBe('nuevo.google@gmail.com');
       expect(prisma.usuario.create).not.toHaveBeenCalled();
       expect(prisma.sesionAutenticacion.create).not.toHaveBeenCalled();
     });
 
-    it('debe lanzar NotFoundException si el usuario de Google no tiene registro completo (sin cédula o carrera)', async () => {
+    it('debe devolver requiereRegistro: true si el usuario de Google no tiene registro completo (sin cédula o carrera)', async () => {
       jest
         .spyOn(OAuth2Client.prototype, 'verifyIdToken')
         .mockResolvedValue({
@@ -411,9 +410,11 @@ describe('AuthService', () => {
         roles: [{ rol: { nombre: RolNombre.ESTUDIANTE } }],
       });
 
-      await expect(
-        service.autenticarConGoogle({ token: 'a.b.c' }),
-      ).rejects.toThrow(NotFoundException);
+      const resultado: any = await service.autenticarConGoogle({ token: 'a.b.c' });
+
+      expect(resultado.requiereRegistro).toBe(true);
+      expect(resultado.correo).toBe('incompleto@gmail.com');
+      expect(prisma.sesionAutenticacion.create).not.toHaveBeenCalled();
     });
 
     it('debe iniciar sesión y vincular googleId si el usuario ya existía con cuenta local', async () => {

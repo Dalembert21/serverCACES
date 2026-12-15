@@ -39,18 +39,23 @@ export class AuthController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Autenticación con Google exitosa.',
+    description:
+      'Autenticación exitosa o indicación controlada de que el correo requiere registro (requiereRegistro: true).',
   })
   @ApiResponse({
     status: 401,
     description: 'Token de Google inválido, expirado o cuenta desactivada.',
   })
-  @ApiResponse({
-    status: 404,
-    description: 'El correo de Google no está registrado en la plataforma.',
-  })
   async loginGoogle(@Body() dto: GoogleAuthDto) {
     const datos = await this.authService.autenticarConGoogle(dto);
+    if ('requiereRegistro' in datos && datos.requiereRegistro) {
+      return {
+        exito: false,
+        requiereRegistro: true,
+        mensaje: datos.mensaje,
+        datos,
+      };
+    }
     return {
       exito: true,
       mensaje: 'Autenticación con Google exitosa',
