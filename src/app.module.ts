@@ -18,6 +18,7 @@ import { PracticaModule } from './practica/index.js';
 import { SimuladoresModule } from './simuladores/index.js';
 import { SuscripcionesModule } from './suscripciones/index.js';
 import { AdminModule } from './admin/index.js';
+import { AnaliticaModule } from './analitica/index.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -57,6 +58,7 @@ import { AppService } from './app.service.js';
     SimuladoresModule,
     SuscripcionesModule,
     AdminModule,
+    AnaliticaModule,
   ],
   controllers: [AppController],
   providers: [
