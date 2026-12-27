@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,8 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -215,7 +219,7 @@ export class AdminController {
   // ============================================================================
 
   @Get('preguntas')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @ApiOperation({
     summary: 'Listar banco de preguntas para auditoría docente con filtros avanzados',
   })
@@ -244,7 +248,7 @@ export class AdminController {
   }
 
   @Get('preguntas/:id')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @ApiOperation({
     summary: 'Obtener detalle completo de una pregunta por ID o código público',
   })
@@ -252,8 +256,37 @@ export class AdminController {
     return this.adminService.obtenerPreguntaPorId(id);
   }
 
+  @Post('preguntas/upload-imagen')
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('archivo', {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  @ApiOperation({
+    summary: 'Subir imagen optimizada (WebP/PNG/JPG) a Supabase Storage (Solo Superadmin)',
+    description:
+      'Recibe una imagen (idealmente ya comprimida a WebP desde el frontend), la sube a Supabase Storage y devuelve su URL pública.',
+  })
+  async subirImagenPregunta(
+    @UploadedFile()
+    archivo?: {
+      buffer: Buffer;
+      mimetype: string;
+      originalname: string;
+      size: number;
+    },
+    @Body('carpeta') carpeta?: string,
+  ) {
+    if (!archivo) {
+      throw new BadRequestException('Debes adjuntar un archivo de imagen.');
+    }
+    return this.adminService.subirImagenPregunta(archivo, carpeta);
+  }
+
   @Post('preguntas')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Crear una nueva pregunta en el banco de evaluación (Solo Superadmin)',
@@ -268,7 +301,7 @@ export class AdminController {
   }
 
   @Patch('preguntas/:id')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Actualizar contenido pedagógico, enunciado u opciones de una pregunta (Solo Superadmin)',
@@ -282,7 +315,7 @@ export class AdminController {
   }
 
   @Patch('preguntas/:id/estado')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Actualizar estado de revisión de una pregunta (PUBLICADA, APROBADA, etc.)',
@@ -300,7 +333,7 @@ export class AdminController {
   }
 
   @Delete('preguntas/:id')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Eliminar pregunta o retirarla del banco (Solo Superadmin)',
@@ -371,7 +404,7 @@ export class AdminController {
   // ============================================================================
 
   @Get('programas')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Listar todos los programas académicos (activos e inactivos) con métricas reales',
@@ -414,7 +447,7 @@ export class AdminController {
   }
 
   @Get('areas')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @ApiOperation({
     summary: 'Listar árbol completo de áreas y subáreas académicas oficiales CACES',
     description:
@@ -463,7 +496,7 @@ export class AdminController {
   // ============================================================================
 
   @Get('submodulos')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @ApiOperation({
     summary: 'Listar submódulos académicos con filtros y conteo de preguntas',
     description:
@@ -490,7 +523,7 @@ export class AdminController {
   }
 
   @Get('submodulos/:id')
-  @Roles(RolNombre.SUPERADMIN, RolNombre.TESORERIA)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN, RolNombre.TESORERIA)
   @ApiOperation({
     summary: 'Consultar detalle de un submódulo académico por identificador',
   })
@@ -500,7 +533,7 @@ export class AdminController {
   }
 
   @Post('submodulos')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Crear un nuevo submódulo académico (Solo Superadmin)',
@@ -512,7 +545,7 @@ export class AdminController {
   }
 
   @Patch('submodulos/:id')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Actualizar nombre, descripción o configuración de un submódulo (Solo Superadmin)',
@@ -525,7 +558,7 @@ export class AdminController {
   }
 
   @Patch('submodulos/:id/estado')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Alternar estado activo/inactivo de un submódulo académico (Solo Superadmin)',
@@ -535,7 +568,7 @@ export class AdminController {
   }
 
   @Delete('submodulos/:id')
-  @Roles(RolNombre.SUPERADMIN)
+  @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Eliminar submódulo académico si no contiene preguntas asociadas (Solo Superadmin)',

@@ -84,11 +84,11 @@ export class CrearTrabajadorDto {
 
   @ApiProperty({
     enum: RolNombre,
-    example: RolNombre.TESORERIA,
-    description: 'Rol asignado al trabajador en el sistema',
+    example: RolNombre.ADMIN,
+    description: 'Rol asignado al trabajador en el sistema (SUPERADMIN, ADMIN o TESORERIA)',
   })
   @IsEnum(RolNombre, {
-    message: 'El rol debe ser válido (SUPERADMIN o TESORERIA)',
+    message: 'El rol debe ser válido (SUPERADMIN, ADMIN o TESORERIA)',
   })
   rol: RolNombre;
 

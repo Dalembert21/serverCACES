@@ -12,6 +12,7 @@ generator client {
 
 enum RolNombre {
   SUPERADMIN
+  ADMIN
   TESORERIA
   ESTUDIANTE
 }
