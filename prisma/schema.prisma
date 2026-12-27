@@ -831,3 +831,52 @@ model NotaEstudiantePregunta {
   @@index([usuarioId])
   @@map("NOTAS_ESTUDIANTE_PREGUNTAS")
 }
+
+// ============================================================================
+// 10. ANALÍTICA WEB, TRÁFICO Y PROSPECTOS REALES
+// ============================================================================
+
+model AnaliticaVisita {
+  id               String   @id @default(uuid()) @map("VISITA_ID")
+  ruta             String   @map("RUTA_CONSULTADA")
+  titulo           String   @default("") @map("TITULO_PAGINA")
+  referente        String   @default("Directo / Marcadores") @map("REFERENTE")
+  dispositivo      String   @default("escritorio") @map("TIPO_DISPOSITIVO")
+  tipoUsuario      String   @default("prospecto_anonimo") @map("TIPO_USUARIO")
+  usuarioId        String?  @map("USUARIO_ID")
+  sesionId         String   @map("SESION_ID")
+  visitanteId      String   @map("VISITANTE_ID")
+  esNuevoVisitante Boolean  @default(false) @map("ES_NUEVO_VISITANTE")
+  utmSource        String?  @map("UTM_SOURCE")
+  utmMedium        String?  @map("UTM_MEDIUM")
+  utmCampaign      String?  @map("UTM_CAMPAIGN")
+  utmTerm          String?  @map("UTM_TERM")
+  utmContent       String?  @map("UTM_CONTENT")
+  duracionSegundos Int?     @map("DURACION_SEGUNDOS")
+  creadoEn         DateTime @default(now()) @db.Timestamptz @map("FECHA_REGISTRO")
+
+  @@index([creadoEn])
+  @@index([visitanteId])
+  @@index([tipoUsuario])
+  @@index([ruta])
+  @@map("ANALITICA_VISITAS")
+}
+
+model AnaliticaEvento {
+  id          String   @id @default(uuid()) @map("EVENTO_ID")
+  categoria   String   @map("CATEGORIA_EVENTO")
+  accion      String   @map("ACCION_EVENTO")
+  etiqueta    String?  @map("ETIQUETA_EVENTO")
+  valor       Float?   @map("VALOR_NUMERICO")
+  ruta        String   @map("RUTA_ORIGEN")
+  tipoUsuario String   @default("prospecto_anonimo") @map("TIPO_USUARIO")
+  sesionId    String   @map("SESION_ID")
+  visitanteId String?  @map("VISITANTE_ID")
+  metadata    Json?    @map("METADATA_JSON")
+  creadoEn    DateTime @default(now()) @db.Timestamptz @map("FECHA_REGISTRO")
+
+  @@index([creadoEn])
+  @@index([categoria])
+  @@index([accion])
+  @@map("ANALITICA_EVENTOS")
+}
