@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsArray,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -92,17 +93,17 @@ export class CrearTrabajadorDto {
   })
   rol: RolNombre;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: 'Analista de Pagos y Facturación',
-    description: 'Cargo o puesto oficial que desempeña el trabajador',
+    description: 'Cargo o puesto oficial que desempeña el trabajador (opcional)',
   })
+  @IsOptional()
   @IsString({ message: 'El cargo debe ser una cadena de texto' })
-  @IsNotEmpty({ message: 'El cargo es obligatorio' })
   @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
+    typeof value === 'string' ? value.trim() || undefined : value,
   )
   @EsTextoCoherente(3, { message: 'El cargo debe contener al menos 3 caracteres coherentes' })
-  cargo: string;
+  cargo?: string;
 
   @ApiPropertyOptional({
     example: 'uuid-departamento-id',
@@ -111,6 +112,16 @@ export class CrearTrabajadorDto {
   @IsOptional()
   @IsString()
   departamentoId?: string;
+
+  @ApiPropertyOptional({
+    example: ['uuid-departamento-1', 'uuid-departamento-2'],
+    description: 'Lista de IDs de departamentos a los que pertenece el trabajador',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray({ message: 'departamentoIds debe ser un arreglo de IDs' })
+  @IsString({ each: true })
+  departamentoIds?: string[];
 
   @ApiPropertyOptional({
     example: 'Tesorería y Finanzas',

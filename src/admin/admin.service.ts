@@ -408,17 +408,9 @@ export class AdminService {
       dto.correo &&
       dto.correo.toLowerCase().trim() !== estudiante.correo.toLowerCase().trim()
     ) {
-      const existeCorreo = await this.prisma.usuario.findFirst({
-        where: {
-          correo: { equals: dto.correo.toLowerCase().trim(), mode: 'insensitive' },
-          id: { not: id },
-        },
-      });
-      if (existeCorreo) {
-        throw new ConflictException(
-          'El correo electrónico ya está en uso por otro usuario',
-        );
-      }
+      throw new BadRequestException(
+        'El correo electrónico es un identificador único de la cuenta y no puede modificarse.',
+      );
     }
 
     if (dto.cedula && dto.cedula.trim() !== estudiante.cedula) {
@@ -443,7 +435,6 @@ export class AdminService {
       const a = dto.apellido?.trim() || estudiante.apellido || '';
       data.nombreCompleto = `${n} ${a}`.trim();
     }
-    if (dto.correo !== undefined) data.correo = dto.correo.toLowerCase().trim();
     if (dto.cedula !== undefined) data.cedula = dto.cedula.trim();
     if (dto.telefonoContacto !== undefined)
       data.telefonoContacto = dto.telefonoContacto.trim();
@@ -2455,6 +2446,11 @@ export class AdminService {
       where: whereClause,
       include: {
         departamentoRel: true,
+        departamentosLinks: {
+          include: {
+            departamento: true,
+          },
+        },
         usuario: {
           include: {
             roles: {
@@ -2475,6 +2471,23 @@ export class AdminService {
       const primerNombre = u.nombre || nombresDivididos[0] || '';
       const apellidos = u.apellido || nombresDivididos.slice(1).join(' ') || '';
 
+      const mapaDeptos = new Map<string, { id: string; nombre: string }>();
+      if (p.departamentoRel) {
+        mapaDeptos.set(p.departamentoRel.id, {
+          id: p.departamentoRel.id,
+          nombre: p.departamentoRel.nombre,
+        });
+      }
+      for (const link of p.departamentosLinks || []) {
+        if (link.departamento) {
+          mapaDeptos.set(link.departamento.id, {
+            id: link.departamento.id,
+            nombre: link.departamento.nombre,
+          });
+        }
+      }
+      const departamentos = Array.from(mapaDeptos.values());
+
       return {
         id: p.usuarioId,
         usuarioId: u.id,
@@ -2485,8 +2498,13 @@ export class AdminService {
         correo: u.correo,
         telefonoContacto: u.telefonoContacto || null,
         cargo: p.cargo,
-        departamento: p.departamentoRel?.nombre || 'Sin asignar',
-        departamentoId: p.departamentoId,
+        departamento:
+          departamentos.length > 0
+            ? departamentos.map((d) => d.nombre).join(', ')
+            : p.departamentoRel?.nombre || 'Sin asignar',
+        departamentoId: p.departamentoId || departamentos[0]?.id || null,
+        departamentoIds: departamentos.map((d) => d.id),
+        departamentos,
         telefonoOficina: p.telefonoOficina || null,
         fechaIngreso: p.fechaIngreso.toISOString().split('T')[0],
         activo: p.activo && u.activo,
@@ -2630,7 +2648,16 @@ export class AdminService {
         },
       });
 
-      let resolvedDepartamentoId: string | null = dto.departamentoId || null;
+      const idsUnicosCrear = Array.from(
+        new Set(
+          [
+            ...(Array.isArray(dto.departamentoIds) ? dto.departamentoIds : []),
+            ...(dto.departamentoId ? [dto.departamentoId] : []),
+          ].filter(Boolean),
+        ),
+      );
+
+      let resolvedDepartamentoId: string | null = idsUnicosCrear[0] || null;
       let resolvedDepartamentoNombre: string | null = dto.departamento?.trim() || null;
 
       if (resolvedDepartamentoId) {
@@ -2649,13 +2676,14 @@ export class AdminService {
         if (depto) {
           resolvedDepartamentoId = depto.id;
           resolvedDepartamentoNombre = depto.nombre;
+          idsUnicosCrear.push(depto.id);
         }
       }
 
       const nuevoPerfil = await tx.perfilTrabajador.create({
         data: {
           usuarioId: nuevoUsuario.id,
-          cargo: dto.cargo.trim(),
+          cargo: dto.cargo?.trim() || null,
           departamentoId: resolvedDepartamentoId,
           telefonoOficina: dto.telefonoOficina?.trim() || null,
           observaciones: dto.observaciones?.trim() || null,
@@ -2665,6 +2693,16 @@ export class AdminService {
           departamentoRel: true,
         },
       });
+
+      if (idsUnicosCrear.length > 0) {
+        await tx.perfilTrabajadorDepartamento.createMany({
+          data: Array.from(new Set(idsUnicosCrear)).map((departamentoId) => ({
+            usuarioId: nuevoUsuario.id,
+            departamentoId,
+          })),
+          skipDuplicates: true,
+        });
+      }
 
       return { nuevoUsuario, nuevoPerfil, resolvedDepartamentoNombre };
     });
@@ -2720,18 +2758,9 @@ export class AdminService {
       dto.correo.toLowerCase().trim() !==
         perfil.usuario.correo.toLowerCase().trim()
     ) {
-      const correoNormalizado = dto.correo.toLowerCase().trim();
-      const correoExistente = await this.prisma.usuario.findFirst({
-        where: {
-          correo: { equals: correoNormalizado, mode: 'insensitive' },
-          id: { not: usuarioId },
-        },
-      });
-      if (correoExistente) {
-        throw new ConflictException(
-          'El correo electrónico ingresado ya se encuentra registrado por otro usuario.',
-        );
-      }
+      throw new BadRequestException(
+        'El correo electrónico es un identificador único de la cuenta y no puede modificarse.',
+      );
     }
 
     if (dto.cedula && dto.cedula.trim() !== perfil.usuario.cedula) {
@@ -2750,9 +2779,6 @@ export class AdminService {
 
     await this.prisma.$transaction(async (tx) => {
       const dataUsuario: any = {};
-      if (dto.correo !== undefined) {
-        dataUsuario.correo = dto.correo.toLowerCase().trim();
-      }
       if (dto.nombre !== undefined)
         dataUsuario.nombre = dto.nombre?.trim() || null;
       if (dto.apellido !== undefined)
@@ -2795,10 +2821,23 @@ export class AdminService {
       }
 
       const dataPerfil: any = {};
-      if (dto.cargo !== undefined) dataPerfil.cargo = dto.cargo.trim();
+      if (dto.cargo !== undefined) dataPerfil.cargo = dto.cargo?.trim() || null;
 
-      if (dto.departamentoId !== undefined || dto.departamento !== undefined) {
-        let deptoId = dto.departamentoId || null;
+      if (
+        dto.departamentoIds !== undefined ||
+        dto.departamentoId !== undefined ||
+        dto.departamento !== undefined
+      ) {
+        const idsUnicosEdit = Array.from(
+          new Set(
+            [
+              ...(Array.isArray(dto.departamentoIds) ? dto.departamentoIds : []),
+              ...(dto.departamentoId ? [dto.departamentoId] : []),
+            ].filter(Boolean),
+          ),
+        );
+
+        let deptoId: string | null = idsUnicosEdit[0] || null;
         let deptoNombre = dto.departamento?.trim() || null;
 
         if (deptoId) {
@@ -2811,9 +2850,26 @@ export class AdminService {
           if (d) {
             deptoId = d.id;
             deptoNombre = d.nombre;
+            idsUnicosEdit.push(d.id);
           }
         }
         dataPerfil.departamentoId = deptoId;
+
+        if (dto.departamentoIds !== undefined || deptoId) {
+          await tx.perfilTrabajadorDepartamento.deleteMany({
+            where: { usuarioId },
+          });
+          const idsFinales = Array.from(new Set(idsUnicosEdit));
+          if (idsFinales.length > 0) {
+            await tx.perfilTrabajadorDepartamento.createMany({
+              data: idsFinales.map((departamentoId) => ({
+                usuarioId,
+                departamentoId,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
       }
 
       if (dto.telefonoOficina !== undefined) {
@@ -2875,14 +2931,94 @@ export class AdminService {
    * Listar todos los departamentos con métricas de trabajadores
    */
   async listarDepartamentos(soloActivos = false) {
-    return this.prisma.departamento.findMany({
+    const departamentos = await this.prisma.departamento.findMany({
       where: soloActivos ? { activo: true } : undefined,
       include: {
-        _count: {
-          select: { trabajadores: true },
+        trabajadores: {
+          include: {
+            usuario: {
+              select: {
+                id: true,
+                nombreCompleto: true,
+                correo: true,
+                activo: true,
+                roles: {
+                  include: { rol: true },
+                },
+              },
+            },
+          },
+        },
+        trabajadoresLinks: {
+          include: {
+            trabajador: {
+              include: {
+                usuario: {
+                  select: {
+                    id: true,
+                    nombreCompleto: true,
+                    correo: true,
+                    activo: true,
+                    roles: {
+                      include: { rol: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       orderBy: { nombre: 'asc' },
+    });
+
+    return departamentos.map((depto) => {
+      const mapaPersonas = new Map<
+        string,
+        {
+          id: string;
+          nombreCompleto: string;
+          correo: string;
+          rol: string;
+          activo: boolean;
+        }
+      >();
+
+      const agregarPerfil = (perfil: any) => {
+        if (!perfil?.usuario) return;
+        const u = perfil.usuario;
+        const rol = u.roles?.[0]?.rol?.nombre || 'ADMIN';
+        mapaPersonas.set(u.id, {
+          id: u.id,
+          nombreCompleto: u.nombreCompleto,
+          correo: u.correo,
+          rol,
+          activo: perfil.activo && u.activo,
+        });
+      };
+
+      for (const p of depto.trabajadores || []) agregarPerfil(p);
+      for (const link of depto.trabajadoresLinks || [])
+        agregarPerfil(link.trabajador);
+
+      const personas = Array.from(mapaPersonas.values()).sort((a, b) =>
+        a.nombreCompleto.localeCompare(b.nombreCompleto),
+      );
+      const tieneSuperAdmin = personas.some(
+        (p) => p.rol === RolNombre.SUPERADMIN,
+      );
+
+      return {
+        id: depto.id,
+        nombre: depto.nombre,
+        descripcion: depto.descripcion,
+        activo: depto.activo,
+        creadoEn: depto.creadoEn,
+        actualizadoEn: depto.actualizadoEn,
+        tieneSuperAdmin,
+        trabajadores: personas,
+        _count: { trabajadores: personas.length },
+      };
     });
   }
 
@@ -2960,10 +3096,44 @@ export class AdminService {
   async actualizarDepartamento(id: string, dto: ActualizarDepartamentoDto) {
     const depto = await this.prisma.departamento.findUnique({
       where: { id },
+      include: {
+        trabajadores: {
+          include: {
+            usuario: { include: { roles: { include: { rol: true } } } },
+          },
+        },
+        trabajadoresLinks: {
+          include: {
+            trabajador: {
+              include: {
+                usuario: { include: { roles: { include: { rol: true } } } },
+              },
+            },
+          },
+        },
+      },
     });
 
     if (!depto) {
       throw new NotFoundException(`Departamento con ID "${id}" no encontrado`);
+    }
+
+    if (dto.activo === false) {
+      const tieneSuperAdmin =
+        (depto.trabajadores || []).some((p) =>
+          p.usuario.roles.some((r) => r.rol.nombre === RolNombre.SUPERADMIN),
+        ) ||
+        (depto.trabajadoresLinks || []).some((link) =>
+          link.trabajador.usuario.roles.some(
+            (r) => r.rol.nombre === RolNombre.SUPERADMIN,
+          ),
+        );
+
+      if (tieneSuperAdmin) {
+        throw new BadRequestException(
+          'No se puede suspender este departamento porque tiene al menos un Superadministrador asignado.',
+        );
+      }
     }
 
     if (dto.nombre && dto.nombre.trim().toLowerCase() !== depto.nombre.toLowerCase()) {
@@ -3007,6 +3177,20 @@ export class AdminService {
     const depto = await this.prisma.departamento.findUnique({
       where: { id },
       include: {
+        trabajadores: {
+          include: {
+            usuario: { include: { roles: { include: { rol: true } } } },
+          },
+        },
+        trabajadoresLinks: {
+          include: {
+            trabajador: {
+              include: {
+                usuario: { include: { roles: { include: { rol: true } } } },
+              },
+            },
+          },
+        },
         _count: { select: { trabajadores: true } },
       },
     });
@@ -3015,7 +3199,28 @@ export class AdminService {
       throw new NotFoundException(`Departamento con ID "${id}" no encontrado`);
     }
 
-    if (depto._count.trabajadores > 0) {
+    const tieneSuperAdmin =
+      (depto.trabajadores || []).some((p) =>
+        p.usuario.roles.some((r) => r.rol.nombre === RolNombre.SUPERADMIN),
+      ) ||
+      (depto.trabajadoresLinks || []).some((link) =>
+        link.trabajador.usuario.roles.some(
+          (r) => r.rol.nombre === RolNombre.SUPERADMIN,
+        ),
+      );
+
+    if (tieneSuperAdmin) {
+      throw new BadRequestException(
+        'No se puede eliminar ni suspender este departamento porque tiene al menos un Superadministrador asignado.',
+      );
+    }
+
+    const idsAsignados = new Set<string>([
+      ...(depto.trabajadores || []).map((t) => t.usuarioId),
+      ...(depto.trabajadoresLinks || []).map((l) => l.usuarioId),
+    ]);
+
+    if (idsAsignados.size > 0) {
       const desactivado = await this.prisma.departamento.update({
         where: { id },
         data: { activo: false },
@@ -3024,7 +3229,7 @@ export class AdminService {
         },
       });
       return {
-        mensaje: `El departamento cuenta con ${depto._count.trabajadores} trabajador(es) asociado(s). Se ha desactivado para proteger el historial laboral.`,
+        mensaje: `El departamento cuenta con ${idsAsignados.size} trabajador(es) asociado(s). Se ha desactivado para proteger el historial laboral.`,
         desactivado: true,
         departamento: desactivado,
       };

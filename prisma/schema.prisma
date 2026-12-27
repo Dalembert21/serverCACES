@@ -68,7 +68,7 @@ model Usuario {
 
 model PerfilTrabajador {
   usuarioId       String        @id @map("USUARIO_ID")
-  cargo           String        @map("CARGO")
+  cargo           String?       @map("CARGO")
   departamentoId  String?       @map("DEPARTAMENTO_ID")
   telefonoOficina String?       @map("TELEFONO_OFICINA")
   fechaIngreso    DateTime      @default(now()) @db.Timestamptz @map("FECHA_INGRESO")
@@ -79,8 +79,9 @@ model PerfilTrabajador {
   creadoPorId     String?       @map("CREADO_POR")
   modificadoPorId String?       @map("MODIFICADO_POR")
 
-  usuario         Usuario       @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  departamentoRel Departamento? @relation(fields: [departamentoId], references: [id], onDelete: SetNull)
+  usuario             Usuario                        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  departamentoRel     Departamento?                  @relation(fields: [departamentoId], references: [id], onDelete: SetNull)
+  departamentosLinks  PerfilTrabajadorDepartamento[]
 
   @@index([cargo])
   @@index([departamentoId])
@@ -97,9 +98,23 @@ model Departamento {
   creadoPorId     String?            @map("CREADO_POR")
   modificadoPorId String?            @map("MODIFICADO_POR")
 
-  trabajadores  PerfilTrabajador[]
+  trabajadores      PerfilTrabajador[]
+  trabajadoresLinks PerfilTrabajadorDepartamento[]
 
   @@map("DEPARTAMENTOS")
+}
+
+model PerfilTrabajadorDepartamento {
+  usuarioId      String   @map("USUARIO_ID")
+  departamentoId String   @map("DEPARTAMENTO_ID")
+  asignadoEn     DateTime @default(now()) @db.Timestamptz @map("FECHA_ASIGNACION")
+
+  trabajador     PerfilTrabajador @relation(fields: [usuarioId], references: [usuarioId], onDelete: Cascade)
+  departamento   Departamento     @relation(fields: [departamentoId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, departamentoId])
+  @@index([departamentoId])
+  @@map("TRABAJADORES_DEPARTAMENTOS")
 }
 
 model Rol {

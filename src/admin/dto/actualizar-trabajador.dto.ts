@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsEnum, IsOptional, IsString } from 'class-validator';
 import { RolNombre } from '@prisma/client';
 import { EsNombrePersona, EsTextoCoherente } from '../../common/index.js';
 
@@ -89,6 +89,16 @@ export class ActualizarTrabajadorDto {
   @IsOptional()
   @IsString()
   departamentoId?: string;
+
+  @ApiPropertyOptional({
+    example: ['uuid-departamento-1', 'uuid-departamento-2'],
+    description: 'Lista de IDs de departamentos asignados al trabajador',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray({ message: 'departamentoIds debe ser un arreglo de IDs' })
+  @IsString({ each: true })
+  departamentoIds?: string[];
 
   @ApiPropertyOptional({
     example: 'Dirección Financiera',
