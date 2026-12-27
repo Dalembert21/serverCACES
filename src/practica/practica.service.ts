@@ -170,6 +170,8 @@ export class PracticaService {
           })),
           opcionCorrectaId: opcionCorrecta?.id || '',
           justificacionClinica: version.explicacionPedagogica,
+          imagenRetroalimentacionUrl: version.imagenRetroalimentacionUrl || undefined,
+          imagenRetroalimentacionDesc: version.imagenRetroalimentacionDesc || undefined,
           bibliografiaOficial: referencia
             ? `${referencia.fuenteOficial} - ${referencia.tituloPublicacion} (${referencia.anioPublicacion})`
             : 'Guía y Temario Oficial CACES 2026',
