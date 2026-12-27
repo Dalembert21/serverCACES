@@ -4,7 +4,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import {
   DificultadPregunta,
@@ -818,6 +820,89 @@ export class AdminService {
   // ============================================================================
   // 3. CRUD COMPLETO DEL BANCO DE PREGUNTAS Y AUDITORÍA DOCENTE
   // ============================================================================
+
+  /**
+   * Sube una imagen optimizada a Supabase Storage y devuelve su URL pública.
+   * No guarda binarios en PostgreSQL para mantener la BD rápida y liviana.
+   */
+  async subirImagenPregunta(
+    archivo: {
+      buffer: Buffer;
+      mimetype: string;
+      originalname: string;
+      size: number;
+    },
+    carpeta?: string,
+  ) {
+    const supabaseUrl = process.env.SUPABASE_URL?.trim().replace(/\/+$/, '');
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const bucket = (
+      process.env.SUPABASE_STORAGE_BUCKET?.trim() || 'preguntas-imagenes'
+    ).replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      throw new ServiceUnavailableException(
+        'Falta configurar SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en el servidor para subir imágenes a Supabase Storage.',
+      );
+    }
+
+    const tiposPermitidos: Record<string, string> = {
+      'image/webp': 'webp',
+      'image/png': 'png',
+      'image/jpeg': 'jpg',
+      'image/jpg': 'jpg',
+      'image/gif': 'gif',
+    };
+
+    const extension = tiposPermitidos[archivo.mimetype?.toLowerCase()];
+    if (!extension) {
+      throw new BadRequestException(
+        'Formato de imagen no permitido. Usa WebP, PNG, JPG o GIF.',
+      );
+    }
+
+    const maxBytes = 5 * 1024 * 1024;
+    if (archivo.size > maxBytes) {
+      throw new BadRequestException('La imagen no puede superar los 5 MB.');
+    }
+
+    const carpetaLimpia =
+      carpeta === 'retroalimentacion' ? 'retroalimentacion' : 'enunciados';
+    const nombreArchivo = `${Date.now()}-${randomUUID().slice(0, 8)}.${extension}`;
+    const rutaObjeto = `${carpetaLimpia}/${nombreArchivo}`;
+
+    const endpointUpload = `${supabaseUrl}/storage/v1/object/${bucket}/${rutaObjeto}`;
+    const respuesta = await fetch(endpointUpload, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
+        'Content-Type': archivo.mimetype,
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'x-upsert': 'false',
+      },
+      body: new Uint8Array(archivo.buffer),
+    });
+
+    if (!respuesta.ok) {
+      const detalle = await respuesta.text().catch(() => '');
+      this.logger.error(
+        `Error al subir imagen a Supabase Storage (${respuesta.status}): ${detalle}`,
+      );
+      throw new ServiceUnavailableException(
+        `No se pudo guardar la imagen en Supabase Storage (HTTP ${respuesta.status}). Verifica que el bucket público "${bucket}" exista.`,
+      );
+    }
+
+    const urlPublica = `${supabaseUrl}/storage/v1/object/public/${bucket}/${rutaObjeto}`;
+    return {
+      url: urlPublica,
+      path: rutaObjeto,
+      bucket,
+      tamanoBytes: archivo.size,
+      contentType: archivo.mimetype,
+    };
+  }
 
   /**
    * Crea una nueva pregunta con su versión 1, opciones de respuesta y bibliografía

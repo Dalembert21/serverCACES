@@ -502,7 +502,10 @@ export class AuthService {
       roles,
     );
 
-    const esAdmin = roles.includes(RolNombre.SUPERADMIN) || roles.includes(RolNombre.TESORERIA);
+    const esAdmin =
+      roles.includes(RolNombre.SUPERADMIN) ||
+      roles.includes(RolNombre.ADMIN) ||
+      roles.includes(RolNombre.TESORERIA);
     const rolFront = esAdmin ? 'administrador_academico' : (roles[0]?.toLowerCase() || 'estudiante');
 
     const nombresDivididos = usuario.nombreCompleto.split(' ');
@@ -775,6 +778,7 @@ export class AuthService {
     ];
     const esAdmin =
       roles.includes(RolNombre.SUPERADMIN) ||
+      roles.includes(RolNombre.ADMIN) ||
       roles.includes(RolNombre.TESORERIA);
 
     // Si existía un registro incompleto sin cédula o carrera (no admin), exigir registro completo

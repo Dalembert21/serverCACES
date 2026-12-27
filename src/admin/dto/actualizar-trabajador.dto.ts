@@ -61,12 +61,12 @@ export class ActualizarTrabajadorDto {
 
   @ApiPropertyOptional({
     enum: RolNombre,
-    example: RolNombre.TESORERIA,
-    description: 'Nuevo rol en el sistema',
+    example: RolNombre.ADMIN,
+    description: 'Nuevo rol en el sistema (SUPERADMIN, ADMIN o TESORERIA)',
   })
   @IsOptional()
   @IsEnum(RolNombre, {
-    message: 'El rol debe ser válido (SUPERADMIN o TESORERIA)',
+    message: 'El rol debe ser válido (SUPERADMIN, ADMIN o TESORERIA)',
   })
   rol?: RolNombre;
 
