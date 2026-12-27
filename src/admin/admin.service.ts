@@ -881,6 +881,8 @@ export class AdminService {
           numeroVersion: 1,
           enunciado: dto.enunciado,
           explicacionPedagogica: dto.explicacionPedagogica,
+          imagenRetroalimentacionUrl: dto.imagenRetroalimentacionUrl?.trim() || null,
+          imagenRetroalimentacionDesc: dto.imagenRetroalimentacionDesc?.trim() || null,
           dificultad: (dto.dificultad as DificultadPregunta) || 'MEDIA',
           estado: 'BORRADOR',
         },
@@ -991,6 +993,8 @@ export class AdminService {
       creadorNombre: pregunta.creador?.nombreCompleto || 'Docente',
       enunciado: v?.enunciado ?? '',
       explicacionPedagogica: v?.explicacionPedagogica ?? '',
+      imagenRetroalimentacionUrl: v?.imagenRetroalimentacionUrl || null,
+      imagenRetroalimentacionDesc: v?.imagenRetroalimentacionDesc || null,
       dificultad: v?.dificultad ?? 'MEDIA',
       estadoRevision: v?.estado ?? 'BORRADOR',
       revisorNombre: v?.revisor?.nombreCompleto || null,
@@ -1082,6 +1086,12 @@ export class AdminService {
         nuevaDataVersion.enunciado = dto.enunciado;
       if (dto.explicacionPedagogica !== undefined)
         nuevaDataVersion.explicacionPedagogica = dto.explicacionPedagogica;
+      if (dto.imagenRetroalimentacionUrl !== undefined)
+        nuevaDataVersion.imagenRetroalimentacionUrl =
+          dto.imagenRetroalimentacionUrl.trim() || null;
+      if (dto.imagenRetroalimentacionDesc !== undefined)
+        nuevaDataVersion.imagenRetroalimentacionDesc =
+          dto.imagenRetroalimentacionDesc.trim() || null;
       if (dto.dificultad !== undefined)
         nuevaDataVersion.dificultad = dto.dificultad;
       if (dto.estado !== undefined) nuevaDataVersion.estado = dto.estado;
@@ -1372,6 +1382,8 @@ export class AdminService {
         subareaNombre: p.subarea?.nombre || null,
         enunciado: v?.enunciado ?? '',
         explicacionPedagogica: v?.explicacionPedagogica ?? '',
+        imagenRetroalimentacionUrl: v?.imagenRetroalimentacionUrl || null,
+        imagenRetroalimentacionDesc: v?.imagenRetroalimentacionDesc || null,
         dificultad: v?.dificultad ?? 'MEDIA',
         estadoRevision: v?.estado ?? 'BORRADOR',
         revisorNombre: v?.revisor?.nombreCompleto || null,

@@ -118,4 +118,22 @@ export class ActualizarPreguntaAdminDto {
   @IsOptional()
   @IsEnum(['IMAGEN_RX', 'IMAGEN_ECG', 'TOMOGRAFIA', 'FOTOGRAFIA_CLINICA', 'OTRO'])
   tipoMultimedia?: 'IMAGEN_RX' | 'IMAGEN_ECG' | 'TOMOGRAFIA' | 'FOTOGRAFIA_CLINICA' | 'OTRO';
+
+  @ApiProperty({
+    example: 'https://ejemplo.com/imagenes/retroalimentacion-esquema.png',
+    description: 'URL de imagen opcional para apoyar la retroalimentación / explicación clínica',
+    required: false,
+  })
+  @IsOptional()
+  @IsString({ message: 'La URL de la imagen de retroalimentación debe ser texto' })
+  imagenRetroalimentacionUrl?: string;
+
+  @ApiProperty({
+    example: 'Esquema comparativo del algoritmo terapéutico MSP',
+    description: 'Descripción accesible de la imagen de retroalimentación',
+    required: false,
+  })
+  @IsOptional()
+  @IsString({ message: 'La descripción de la imagen de retroalimentación debe ser texto' })
+  imagenRetroalimentacionDesc?: string;
 }
