@@ -111,12 +111,14 @@ export class CrearPreguntaAdminDto {
   @Type(() => OpcionPreguntaAdminDto)
   opciones: OpcionPreguntaAdminDto[];
 
-  @ApiProperty({ example: 'Guías de Práctica Clínica MSP Ecuador 2024' })
+  @ApiProperty({ example: 'Guías de Práctica Clínica MSP Ecuador 2024', required: false })
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed.length === 0 ? undefined : trimmed;
+  })
   @IsString()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
   @EsTextoCoherente(4, {
     message: 'La referencia oficial debe ser una cita bibliográfica coherente',
   })
