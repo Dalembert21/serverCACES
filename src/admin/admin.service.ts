@@ -1200,22 +1200,29 @@ export class AdminService {
         }
       }
 
-      if (dto.referenciaOficial) {
-        const refExistente = versionActual.referencias[0];
-        if (refExistente) {
-          await tx.preguntaReferencia.update({
-            where: { id: refExistente.id },
-            data: { tituloPublicacion: dto.referenciaOficial },
+      if (dto.referenciaOficial !== undefined) {
+        const refLimpia = dto.referenciaOficial?.trim() || '';
+        if (!refLimpia) {
+          await tx.preguntaReferencia.deleteMany({
+            where: { preguntaVersionId: versionActual.id },
           });
         } else {
-          await tx.preguntaReferencia.create({
-            data: {
-              preguntaVersionId: versionActual.id,
-              fuenteOficial: 'CACES Oficial',
-              tituloPublicacion: dto.referenciaOficial,
-              anioPublicacion: new Date().getFullYear(),
-            },
-          });
+          const refExistente = versionActual.referencias[0];
+          if (refExistente) {
+            await tx.preguntaReferencia.update({
+              where: { id: refExistente.id },
+              data: { tituloPublicacion: refLimpia },
+            });
+          } else {
+            await tx.preguntaReferencia.create({
+              data: {
+                preguntaVersionId: versionActual.id,
+                fuenteOficial: 'CACES Oficial',
+                tituloPublicacion: refLimpia,
+                anioPublicacion: new Date().getFullYear(),
+              },
+            });
+          }
         }
       }
 

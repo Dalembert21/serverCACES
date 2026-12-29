@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { EsTextoCoherente } from '../../common/index.js';
@@ -83,10 +84,11 @@ export class ActualizarPreguntaAdminDto {
 
   @ApiProperty({ example: 'Guías de Práctica Clínica MSP Ecuador 2024', required: false })
   @IsOptional()
-  @IsString()
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
+  @IsString()
+  @ValidateIf((_, value) => typeof value === 'string' && value.length > 0)
   @EsTextoCoherente(4, {
     message: 'La referencia oficial debe ser una cita bibliográfica coherente',
   })
