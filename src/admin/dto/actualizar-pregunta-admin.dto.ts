@@ -63,7 +63,7 @@ export class ActualizarPreguntaAdminDto {
   dificultad?: 'BAJA' | 'MEDIA' | 'ALTA';
 
   @ApiProperty({
-    example: EstadoPregunta.APROBADA,
+    example: EstadoPregunta.PUBLICADA,
     enum: EstadoPregunta,
     required: false,
   })

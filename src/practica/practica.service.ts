@@ -42,11 +42,11 @@ export class PracticaService {
             },
           ],
         },
-        // 2. Solo preguntas con versiones vigentes (no retiradas)
+        // 2. Solo preguntas con versiones vigentes (publicadas)
         {
           versiones: {
             some: {
-              estado: { not: 'RETIRADA' },
+              estado: 'PUBLICADA',
             },
           },
         },

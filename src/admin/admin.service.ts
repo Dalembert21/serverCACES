@@ -1288,13 +1288,13 @@ export class AdminService {
       if (ultimaVersion) {
         await this.prisma.preguntaVersion.update({
           where: { id: ultimaVersion.id },
-          data: { estado: 'RETIRADA' },
+          data: { estado: 'BORRADOR' },
         });
       }
       return {
         mensaje:
-          'La pregunta cuenta con intentos históricos de examen; ha sido marcada como RETIRADA para preservar la integridad de las calificaciones.',
-        accion: 'RETIRADA',
+          'La pregunta cuenta con intentos históricos de examen; ha sido pasada a BORRADOR para preservar la integridad de las calificaciones.',
+        accion: 'BORRADOR',
         preguntaId: pregunta.id,
       };
     }

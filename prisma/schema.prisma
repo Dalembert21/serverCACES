@@ -275,11 +275,7 @@ model SubareaCompetencia {
 
 enum EstadoPregunta {
   BORRADOR
-  EN_REVISION
-  APROBADA
   PUBLICADA
-  OBSERVADA
-  RETIRADA
 }
 
 enum DificultadPregunta {
