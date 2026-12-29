@@ -150,7 +150,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Listar comprobantes y pagos declarados por estudiantes',
     description:
-      'Permite a Tesorería y Superadmin filtrar comprobantes bancarios por estado (PENDIENTE_VERIFICACION, APROBADA, RECHAZADA) o buscar por comprobante/estudiante.',
+      'Permite a Tesorería y Superadmin filtrar comprobantes bancarios por estado (PENDIENTE_VERIFICACION, BORRADOR, RECHAZADA) o buscar por comprobante/estudiante.',
   })
   @ApiQuery({
     name: 'estado',
@@ -185,7 +185,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Aprobar comprobante bancario y activar membresía Pro al estudiante',
     description:
-      'Marca la transacción como APROBADA, registra el ID del tesorero/admin que aprueba y activa la suscripción según la duración del plan.',
+      'Marca la transacción como BORRADOR, registra el ID del tesorero/admin que aprueba y activa la suscripción según la duración del plan.',
   })
   async aprobarPago(
     @Param('id') transaccionId: string,
@@ -318,7 +318,7 @@ export class AdminController {
   @Roles(RolNombre.SUPERADMIN, RolNombre.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Actualizar estado de revisión de una pregunta (PUBLICADA, APROBADA, etc.)',
+    summary: 'Actualizar estado de revisión de una pregunta (PUBLICADA, BORRADOR, etc.)',
   })
   async actualizarEstadoPregunta(
     @Param('id') preguntaId: string,
@@ -338,7 +338,7 @@ export class AdminController {
   @ApiOperation({
     summary: 'Eliminar pregunta o retirarla del banco (Solo Superadmin)',
     description:
-      'Si la pregunta posee respuestas en simulacros históricos se marca como RETIRADA; de lo contrario se elimina físicamente.',
+      'Si la pregunta posee respuestas en simulacros históricos se marca como BORRADOR; de lo contrario se elimina físicamente.',
   })
   async eliminarPregunta(@Param('id') id: string) {
     return this.adminService.eliminarPregunta(id);
