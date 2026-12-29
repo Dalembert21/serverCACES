@@ -960,7 +960,10 @@ export class AdminService {
           imagenRetroalimentacionUrl: dto.imagenRetroalimentacionUrl?.trim() || null,
           imagenRetroalimentacionDesc: dto.imagenRetroalimentacionDesc?.trim() || null,
           dificultad: (dto.dificultad as DificultadPregunta) || 'MEDIA',
-          estado: 'BORRADOR',
+          estado: dto.estado === 'PUBLICADA' ? 'PUBLICADA' : 'BORRADOR',
+          ...(dto.estado === 'PUBLICADA'
+            ? { revisorId: creadorId, fechaRevision: new Date() }
+            : {}),
         },
       });
 
@@ -1087,6 +1090,7 @@ export class AdminService {
           justificacion: o.justificacion,
         })) ?? [],
       referencia: v?.referencias[0]?.tituloPublicacion || null,
+      referenciaOficial: v?.referencias[0]?.tituloPublicacion || null,
       creadoEn: pregunta.creadoEn.toISOString(),
     };
   }
@@ -1475,6 +1479,9 @@ export class AdminService {
         imagenUrl: multimedia?.urlAlmacenamiento || null,
         descripcionImagen: multimedia?.descripcionAccesible || null,
         tipoMultimedia: multimedia?.tipoActivo || null,
+        referencia: v?.referencias?.[0]?.tituloPublicacion || null,
+        referenciaOficial: v?.referencias?.[0]?.tituloPublicacion || null,
+        bibliografiaOficial: v?.referencias?.[0]?.tituloPublicacion || null,
         opciones:
           v?.opciones.map((o) => ({
             id: o.id,

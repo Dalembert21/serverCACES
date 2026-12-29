@@ -104,6 +104,18 @@ export class CrearPreguntaAdminDto {
   })
   dificultad?: 'BAJA' | 'MEDIA' | 'ALTA';
 
+  @ApiProperty({
+    example: 'BORRADOR',
+    enum: ['BORRADOR', 'PUBLICADA'],
+    description: 'Estado inicial de la pregunta al crearla (por defecto BORRADOR)',
+    required: false,
+  })
+  @IsOptional()
+  @IsEnum(['BORRADOR', 'PUBLICADA'], {
+    message: 'El estado inicial debe ser BORRADOR o PUBLICADA',
+  })
+  estado?: 'BORRADOR' | 'PUBLICADA';
+
   @ApiProperty({ type: [OpcionPreguntaAdminDto] })
   @IsArray({ message: 'Las opciones deben ser un arreglo' })
   @ArrayMinSize(2, { message: 'Se deben proporcionar al menos 2 opciones de respuesta' })
